@@ -50,7 +50,9 @@ public class Aplicacion {
 
             if (usuarios != null) {
                 for (Usuario usuario : usuarios.values()) {
-                    gestor.registrarCliente(usuario);
+                	if (usuario.getCliente() != null) {
+                		gestor.registrarCliente(usuario);
+                	}
                     if (usuario.getConductor() != null) {
                         gestor.registrarConductor(usuario);
                     }
