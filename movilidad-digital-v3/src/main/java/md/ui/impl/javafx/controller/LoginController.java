@@ -19,6 +19,7 @@ import java.util.Map;
 public class LoginController {
 
     @FXML private TextField txtEmail;
+    @FXML private TextField txtRegistroEmail;
     @FXML private TextField txtNombre;
     @FXML private TextField txtTelefono;
     @FXML private ComboBox<String> cmbRol;

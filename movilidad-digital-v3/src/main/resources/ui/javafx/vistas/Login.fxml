@@ -32,6 +32,7 @@
     <VBox spacing="6">
         <Label text="Completá estos datos si sos nuevo:" style="-fx-font-weight: bold;" />
         <TextField fx:id="txtNombre" promptText="Nombre y Apellido" />
+        <TextField fx:id="txtRegistroEmail" promptText="Correo electrónico" />
         <TextField fx:id="txtTelefono" promptText="Teléfono" />
         <Button text="Crear usuario" onAction="#handleCrearUsuario" maxWidth="Infinity" />
     </VBox>
