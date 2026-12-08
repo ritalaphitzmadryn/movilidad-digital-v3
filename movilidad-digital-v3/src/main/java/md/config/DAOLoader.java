@@ -14,8 +14,8 @@ import md.datos.DAO.txt.TxtDAOFactory;
 public class DAOLoader {
 
     public static DAOFactory getFactory() {
-        // Como CargaParametros es estático, leemos directamente el tipo de persistencia
-        // (por defecto asumimos "archivo" o "bd" según lo que tengas en tu application.properties)
+    	// Lee la persistencia configurada; si la clave no existe, usa "archivo" por defecto
+    	
         String tipo = CargaParametros.getProperty("app.persistencia", "archivo");
         
         if (tipo == null || tipo.isBlank()) {
