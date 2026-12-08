@@ -33,9 +33,9 @@ public class DAOLoader {
             case "bd":
             case "database":
                 // 1. Obtenemos los parámetros de conexión de la configuración estática
-                String url = CargaParametros.getProperty("db.url", "jdbc:postgresql://localhost:5432/movilidad_digital");
-                String user = CargaParametros.getProperty("db.usuario", "postgres");
-                String pass = CargaParametros.getProperty("db.password", "");
+                String url = CargaParametros.getProperty("db.url", "jdbc:postgresql://pgs.fi.mdn.unp.edu.ar:30000/bd1?currentSchema=movilidad_digital,public");
+                String user = CargaParametros.getProperty("db.usuario", "estudiante");
+                String pass = CargaParametros.getProperty("db.password", "bd1estudiante");
 
                 ConexionBD conexion = new ConexionBD(url, user, pass);
                 
