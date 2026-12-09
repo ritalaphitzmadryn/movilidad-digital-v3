@@ -105,7 +105,7 @@ public class LoginController {
         String telefono = txtTelefono != null ? txtTelefono.getText().trim() : "";
 
         if (email.isEmpty() || nombre.isEmpty() || telefono.isEmpty()) {
-            mostrarAlerta("Para registrarse debe completar el correo arriba y el nombre y teléfono abajo.");
+            mostrarAlerta("Para registrarse debe completar los datos solicitados.");
             return;
         }
 
