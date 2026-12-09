@@ -31,8 +31,6 @@ import java.util.regex.Pattern;
 
 public class PanelConductorController implements Initializable {
 
-    private static final List<String> VIAJES_DISPONIBLES_SESION = new ArrayList<>();
-    private static boolean viajesInicializadosEnSesion = false;
     private md.modelo.TipoVehiculo vehiculoActual = md.modelo.TipoVehiculo.AUTO;
     
     @FXML
@@ -42,7 +40,7 @@ public class PanelConductorController implements Initializable {
     private ToggleButton tglDisponibilidad;
 
     @FXML
-    private ListView<String> listViajesDisponibles;
+    private ListView<Viaje> listViajesDisponibles;
 
     @FXML
     private Button btnAceptarViaje;
@@ -51,7 +49,8 @@ public class PanelConductorController implements Initializable {
     private WebView mapaConductorWebView;
 
     private VisualizadorRutasLeaflet visualizadorMapa;
-    private String viajePendienteDeDibujar;
+    
+    private Viaje viajePendienteDeDibujar;
 
     private double latConductor = -42.7692;
     private double lonConductor = -65.0385;
@@ -73,8 +72,32 @@ public class PanelConductorController implements Initializable {
         }
         actualizarTextoEstado(EstadoConductor.FUERA_DE_SERVICIO);
         inicializarMapaConductor();
+        configurarCeldaViajes();
         configurarSeleccionMapaEnLista();
         cargarViajesPendientes();
+    }
+    
+    private void configurarCeldaViajes() {
+    	if (listViajesDisponibles == null) {
+    		return;
+    	}
+    	listViajesDisponibles.setCellFactory(lv -> new javafx.scene.control.ListCell<>() {
+            @Override
+            protected void updateItem(Viaje item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    String origen = (item.getOrigen() != null) ? item.getOrigen().toString() : "Origen";
+                    String destino = (item.getDestino() != null) ? item.getDestino().toString() : "Destino";
+                    String cliente = (item.getCliente() != null && item.getCliente().getNombre() != null)
+                            ? item.getCliente().getNombre()
+                            : "Cliente";
+                    setText(String.format("Viaje (%s): %s -> %s [%s]",
+                            cliente, origen, destino, item.getEstadoActual()));
+                }
+            }
+        });
     }
 
     private void inicializarMapaConductor() {
@@ -84,7 +107,7 @@ public class PanelConductorController implements Initializable {
         visualizadorMapa = new VisualizadorRutasLeaflet(mapaConductorWebView);
         mapaConductorWebView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
             if (newState == Worker.State.SUCCEEDED && viajePendienteDeDibujar != null) {
-                String pendiente = viajePendienteDeDibujar;
+                Viaje pendiente = viajePendienteDeDibujar;
                 viajePendienteDeDibujar = null;
                 trazarViajeSeleccionadoEnMapa(pendiente);
             }
@@ -96,28 +119,34 @@ public class PanelConductorController implements Initializable {
             return;
         }
         listViajesDisponibles.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null && !newVal.isBlank()) {
+            if (newVal != null) {
                 trazarViajeSeleccionadoEnMapa(newVal);
             }
         });
     }
 
-    private void trazarViajeSeleccionadoEnMapa(String textoViaje) {
-        if (visualizadorMapa == null || textoViaje == null || textoViaje.isBlank()) {
+    private void trazarViajeSeleccionadoEnMapa(Viaje viaje) {
+        if (visualizadorMapa == null || viaje == null ) {
             return;
         }
         if (mapaConductorWebView != null
                 && mapaConductorWebView.getEngine().getLoadWorker().getState() != Worker.State.SUCCEEDED) {
-            viajePendienteDeDibujar = textoViaje;
+            viajePendienteDeDibujar = viaje;
             return;
         }
+        Ubicacion origen = viaje.getOrigen();
+        Ubicacion destino = viaje.getDestino();
 
-        String[] lugares = parsearOrigenDestino(textoViaje);
-        String origenTexto = lugares[0];
-        String destinoTexto = lugares[1];
+        String origenTexto = (origen != null) ? origen.toString() : "Origen";
+        String destinoTexto = (destino != null) ? destino.toString() : "Destino";
 
-        double[] cOrigen = obtenerCoordenadasConocidas(origenTexto);
-        double[] cDestino = obtenerCoordenadasConocidas(destinoTexto);
+        double[] cOrigen = (origen != null && origen.getLatitud() != 0.0 && origen.getLongitud() != 0.0) 
+        		? new double [] {origen.getLatitud(), origen.getLongitud()}
+        		: obtenerCoordenadasConocidas(origenTexto);
+        double[] cDestino = (destino != null && destino.getLatitud() != 0.0 && destino.getLongitud() != 0.0)
+        		? new double [] {destino.getLatitud(), destino.getLongitud()}
+        		: obtenerCoordenadasConocidas(destinoTexto);
+        		
         if (cOrigen == null) {
             cOrigen = new double[]{-42.7758, -65.0525};
         }
@@ -283,86 +312,27 @@ public class PanelConductorController implements Initializable {
                 && nombreActual.trim().equalsIgnoreCase(nombreCand.trim());
     }
 
-    private boolean esNombreDelConductorActual(String nombre) {
-        if (usuarioActual == null || usuarioActual.getNombre() == null || nombre == null) {
-            return false;
-        }
-        return usuarioActual.getNombre().trim().equalsIgnoreCase(nombre.trim());
-    }
-
     private void cargarViajesPendientes() {
-        if (listViajesDisponibles == null) return;
+        if (listViajesDisponibles == null) 
+        	return;
         listViajesDisponibles.getItems().clear();
 
-        if (!viajesInicializadosEnSesion) {
-            VIAJES_DISPONIBLES_SESION.clear();
-
-            List<String> nombresClientes = new ArrayList<>();
+        md.logica.GestorMovilidad gestor = md.aplicacion.Aplicacion.getGestor();
+            if (gestor == null) {
+                System.err.println("Aviso: GestorMovilidad no inicializado.");
+                return;
+            }
             try {
-                md.logica.GestorMovilidad gestor = md.aplicacion.Aplicacion.getGestor();
-                if (gestor != null && gestor.obtenerUsuarios() != null) {
-                    for (Usuario u : gestor.obtenerUsuarios()) {
-                        if (!esMismoUsuarioActual(u)
-                                && u.getCliente() != null
-                                && u.getNombre() != null
-                                && !u.getNombre().isBlank()
-                                && !esNombreDelConductorActual(u.getNombre())) {
-                            nombresClientes.add(u.getNombre().trim());
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
+            	List<Viaje> pendientes = gestor.obtenerViajesPendientes();
+            		if (pendientes != null && !pendientes.isEmpty()) {
+            			listViajesDisponibles.getItems().addAll(pendientes);
+            		}
+            } catch (Exception e){
+            	System.err.println("Error al cargar viajes pendientes desde el gestor: " + e.getMessage());
+            	e.printStackTrace();
             }
-
-            if (nombresClientes.isEmpty()) {
-                for (String fallback : List.of("Rita", "Lucía", "Martín", "Sofía", "Carlos")) {
-                    if (!esNombreDelConductorActual(fallback)) {
-                        nombresClientes.add(fallback);
-                    }
-                }
-            }
-            if (nombresClientes.isEmpty()) {
-                nombresClientes.add("Pasajero");
-            }
-
-            String[] puntos = {"UNPSJB", "Costanera", "Terminal", "Centro", "Ecocentro", "Puerto Madryn"};
-            String[] vehiculos = {"Auto", "Moto"};
-            Random rnd = new Random();
-
-            int cantidadViajes = 3;
-            for (int i = 1; i <= cantidadViajes; i++) {
-                String cliente = nombresClientes.get(rnd.nextInt(nombresClientes.size()));
-                String origen = puntos[rnd.nextInt(puntos.length)];
-                String destino = puntos[rnd.nextInt(puntos.length)];
-                while (destino.equals(origen)) {
-                    destino = puntos[rnd.nextInt(puntos.length)];
-                }
-
-                // Garantiza al menos un viaje en Auto (#1) y uno en Moto (#2); el #3 es aleatorio
-                String vehiculo;
-                if (i == 1) {
-                    vehiculo = "Auto";
-                } else if (i == 2) {
-                    vehiculo = "Moto";
-                } else {
-                    vehiculo = vehiculos[rnd.nextInt(vehiculos.length)];
-                }
-
-                double distKm = 1.5 + (rnd.nextDouble() * 6.5);
-                String viajeTexto = String.format(
-                        Locale.US,
-                        "Viaje #%d [%s] (%s): %s ➔ %s (Aprox. %.1f km)",
-                        i, vehiculo, cliente, origen, destino, distKm
-                );
-                VIAJES_DISPONIBLES_SESION.add(viajeTexto);
-            }
-
-            viajesInicializadosEnSesion = true;
-        }
-
-        listViajesDisponibles.getItems().addAll(VIAJES_DISPONIBLES_SESION);
     }
-
+                               
     private double[] obtenerCoordenadasConocidas(String lugar) {
         if (lugar == null) return null;
         String l = lugar.toLowerCase(Locale.ROOT);
@@ -387,39 +357,39 @@ public class PanelConductorController implements Initializable {
         return null;
     }
 
-    private void extraerDatosViajeSeleccionado(String textoViaje) {
+    private void extraerDatosViajeSeleccionado(Viaje viaje) {
         origenActual = "Origen del viaje";
         destinoActual = "Destino del viaje";
         distanciaActualKm = 0.0;
         costoActual = 2000.0;
         vehiculoActual = md.modelo.TipoVehiculo.AUTO;
 
-        if (textoViaje == null || textoViaje.isBlank()) {
+        if (viaje == null) {
             return;
         }
 
-        if (textoViaje.toLowerCase(Locale.ROOT).contains("moto")) {
-            vehiculoActual = md.modelo.TipoVehiculo.MOTO;
+        if (viaje.getServicio() != null && viaje.getServicio().getTipoVehiculo() != null) {
+            vehiculoActual = viaje.getServicio().getTipoVehiculo();
         }
 
-        Matcher matcherDist = Pattern
-                .compile("(\\d+(?:[.,]\\d+)?)\\s*km", Pattern.CASE_INSENSITIVE)
-                .matcher(textoViaje);
-        if (matcherDist.find()) {
-            String num = matcherDist.group(1).replace(',', '.');
-            try {
-                distanciaActualKm = Double.parseDouble(num);
-            } catch (NumberFormatException ignored) {
-                distanciaActualKm = 0.0;
-            }
+        Ubicacion origen = viaje.getOrigen();
+        Ubicacion destino = viaje.getDestino();
+        
+        if (origen != null) {
+        	origenActual = origen.toString();
         }
-
-        String[] lugares = parsearOrigenDestino(textoViaje);
-        origenActual = lugares[0];
-        destinoActual = lugares[1];
-
-        double[] cOrigen = obtenerCoordenadasConocidas(origenActual);
-        double[] cDestino = obtenerCoordenadasConocidas(destinoActual);
+        if (destino != null) {
+        	destinoActual = destino.toString();
+        }
+   
+        double[] cOrigen = (origen != null && origen.getLatitud() != 0.0 && origen.getLongitud() != 0.0)
+        		? new double[] {origen.getLatitud(), origen.getLongitud()}
+        		: obtenerCoordenadasConocidas(origenActual);
+        
+        double[] cDestino = (destino != null && destino.getLatitud() != 0.0 && destino.getLongitud() != 0.0)
+        		? new double[] {destino.getLatitud(), destino.getLongitud()}
+        		: obtenerCoordenadasConocidas(destinoActual);
+        
         if (cOrigen != null && cDestino != null) {
             try {
                 ResponsePath ruta = RutaGraphHopperService.calcularRuta(
@@ -448,7 +418,7 @@ public class PanelConductorController implements Initializable {
         EstadoConductor estadoActual = conductorActual.getEstadoConductor();
 
         if (estadoActual == EstadoConductor.DISPONIBLE || estadoActual == EstadoConductor.FUERA_DE_SERVICIO) {
-            String viajeSeleccionado = listViajesDisponibles != null
+            Viaje viajeSeleccionado = listViajesDisponibles != null
                     ? listViajesDisponibles.getSelectionModel().getSelectedItem()
                     : null;
 
@@ -458,8 +428,9 @@ public class PanelConductorController implements Initializable {
             }
 
             if (viajeSeleccionado != null) {
-                md.modelo.TipoVehiculo tipoViaje = viajeSeleccionado.toLowerCase(Locale.ROOT).contains("moto")
-                        ? md.modelo.TipoVehiculo.MOTO
+                md.modelo.TipoVehiculo tipoViaje = (viajeSeleccionado.getServicio() != null
+                        && viajeSeleccionado.getServicio().getTipoVehiculo() != null)
+                		? viajeSeleccionado.getServicio().getTipoVehiculo()
                         : md.modelo.TipoVehiculo.AUTO;
 
                 md.modelo.TipoVehiculo tipoVehiculoConductor = obtenerVehiculoActivoConductor();
@@ -473,17 +444,33 @@ public class PanelConductorController implements Initializable {
                     alerta.showAndWait();
                     return;
                 }
-
-                extraerDatosViajeSeleccionado(viajeSeleccionado);
+                if (esMismoUsuarioActual(viajeSeleccionado.getCliente())) {
+                	Alert alerta = new Alert(Alert.AlertType.WARNING);
+                	alerta.setTitle("Viaje propio");
+                	alerta.setHeaderText("No podés aceptar este viaje");
+                	alerta.setContentText("Nopodés aceptar un viaje que solicitaste como cliente.");
+                	alerta.showAndWait();
+                	return;
+                }
+                try {
+                	md.logica.GestorMovilidad gestor = md.aplicacion.Aplicacion.getGestor();
+                	if (gestor != null && usuarioActual != null) {
+                		gestor.aceptarViaje(
+                				viajeSeleccionado.getId(), 
+                				usuarioActual, 
+                				java.time.LocalDateTime.now());
+                	}
+                } catch (Exception e) {
+                	System.err.println("Aviso al aceptar viaje en GestorMovilidad: " + e.getMessage());
+                }
+                
+               extraerDatosViajeSeleccionado(viajeSeleccionado);
                 System.out.println("¡Viaje aceptado con éxito!: " + viajeSeleccionado);
 
                 conductorActual.setEstadoConductor(EstadoConductor.VIAJE_A_ORIGEN);
                 actualizarTextoEstado(EstadoConductor.VIAJE_A_ORIGEN);
-
-                VIAJES_DISPONIBLES_SESION.remove(viajeSeleccionado);
-                if (listViajesDisponibles != null) {
-                    listViajesDisponibles.getItems().remove(viajeSeleccionado);
-                }
+                
+                cargarViajesPendientes();
 
                 if (btnAceptarViaje != null) {
                     btnAceptarViaje.setText("Confirmar Llegada a Destino / Finalizar");
