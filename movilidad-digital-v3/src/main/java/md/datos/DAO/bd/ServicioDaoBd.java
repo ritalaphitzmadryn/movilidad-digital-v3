@@ -52,7 +52,6 @@ public class ServicioDaoBd implements ServicioDAO{
         return valores[codigo];
     }
    
-    
     @Override
     public List<Servicio> cargarTodos() {
         List<Servicio> lista = new ArrayList<>();
