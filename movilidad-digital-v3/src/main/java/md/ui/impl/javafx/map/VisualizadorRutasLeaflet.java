@@ -42,7 +42,6 @@ public class VisualizadorRutasLeaflet {
     private void conectarPuente() {
         try {
             JSObject ventana = (JSObject) webEngine.executeScript("window");
-            // se utiliza el objeto puente instanciado ( Linea 19)
             ventana.setMember("javaBridge", this.puente);
             System.out.println("Puente JavaScript (javaBridge) conectado exitosamente desde Java.");
         } catch (Exception e) {
@@ -55,84 +54,85 @@ public class VisualizadorRutasLeaflet {
     }
 
     public void activarSeleccion(String tipo) {
-        if (cargado) {
-            webEngine.executeScript(String.format("activarSeleccion('%s');", tipo));
+        if (cargado && webEngine != null) {
+        	Platform.runLater(new Runnable() {
+        		@Override
+        		public void run() {
+        			try {
+        				webEngine.executeScript(String.format(Locale.US, "activarSeleccion('%s');", tipo));
+        			} catch (Exception e) {
+        				System.err.println("Error al ejecutar activarSeleccion en JS: " + e.getMessage());
+        			}
+        		}
+        	});
         }
     }
-
+    
     public void mostrarMarcador(String tipo, double lat, double lon) {
-        if (cargado) {
-            webEngine.executeScript(String.format(Locale.US, "mostrarMarcadorSeleccion('%s', %f, %f);", tipo, lat, lon));
+        if (cargado && webEngine != null && Double.isFinite(lat) && Double.isFinite(lon)) {
+        	Platform.runLater(() -> webEngine.executeScript(
+        			String.format(Locale.US, "mostrarMarcadorSeleccion('%s', %.6f, %.6f);", tipo, lat, lon)));
         }
     }
-    public void trazarRutasCompletas(double latM, double lonM, double latO, double lonO, double latD, double lonD, String jsonCoordsAcercamiento, String jsonCoordsTraslado) {
-        if (cargado) {
-            String acercamiento = (jsonCoordsAcercamiento != null && !jsonCoordsAcercamiento.isEmpty()) ? jsonCoordsAcercamiento : "[]";
-            String traslado = (jsonCoordsTraslado != null && !jsonCoordsTraslado.isEmpty()) ? jsonCoordsTraslado : "[]";
+    public void trazarRutasCompletas(double latM, double lonM, double latO, double lonO, double latD, double lonD, 
+    		String jsonCoordsAcercamiento, String jsonCoordsTraslado) {
+        if (!cargado || webEngine == null) {
+        	System.out.println("El mapa aún se está cargando.");
+        	return;
+        }
+        String acercamiento = normalizarArrayJson(jsonCoordsAcercamiento);
+        String traslado = normalizarArrayJson(jsonCoordsTraslado);
 
-            // Se envían los arreglos reales a JavaScript tal como indica la sección 4.5 del apunte
-            String script = String.format(Locale.US, "trazarRutasCompletas(%f, %f, %f, %f, %f, %f, %s, %s);", 
-                latM, lonM, latO, lonO, latD, lonD, acercamiento, traslado);
-            webEngine.executeScript(script);
-        }
+        // Se envían los arreglos reales a JavaScript tal como indica la sección 4.5 del apunte
+        System.out.printf(Locale.US, 
+        	"TrazandoRutas -> Movil:(%.6f, %.6f) Origen: (%.6f, %.6f) Destino: (%.6f, %.6f) | ptsAcercamiento=%d | ptsTraslado=%d%n)", 
+            latM, lonM, latO, lonO, latD, lonD,
+            contarParesCoords(acercamiento), contarParesCoords(traslado));
+        
+        String script = String.format(Locale.US, 
+        	"trazarRutasCompletas(%.6f, %.6f, %.6f, %.6f, %.6f, %.6f, %s, %s);",
+        	latM, lonM, latO, lonO, latD, lonD, acercamiento, traslado);
+        
+        Platform.runLater(() -> {
+        	try {
+        		webEngine.executeScript(script);
+        	} catch (Exception e) {
+        		System.err.println("Error al ejecutar trazarRutasCompletas en JS" + e.getMessage());
+        	}
+        });
     }
-    public void trazarRutasCompletas(double latM, double lonM, double latO, double lonO, double latD, double lonD, String jsArrayCoordenadasTraslado) {
-        if (cargado) {
-            // Si no pasamos puntos viales, usa un array vacío []
-            String coords = (jsArrayCoordenadasTraslado != null && !jsArrayCoordenadasTraslado.isEmpty()) 
-                            ? jsArrayCoordenadasTraslado : "[]";
+    //Sobrecarga delegada: reutiliza la misma lógica sin duplicarla
+    public void trazarRutasCompletas(double latM, double lonM, double latO, double lonO, double latD, double lonD, 
+    	String jsArrayCoordenadasTraslado) {
+    	trazarRutasCompletas(latM, lonM, latO, lonO, latD, lonD, "[]", jsArrayCoordenadasTraslado);
+    }
 
-            // Enviamos los datos a la función JavaScript con la geometría real de las calles
-            String script = String.format(Locale.US, "trazarRutasCompletas(%f, %f, %f, %f, %f, %f, [], %s);", 
-                latM, lonM, latO, lonO, latD, lonD, coords);
-            webEngine.executeScript(script);
-        }
-    }
-
-    public class PuenteSeleccionMapa {
-        public void seleccionarPunto(String tipo, double lat, double lon) {
-        	System.out.println("🟢 ¡ÉXITO! El puente JavaScript conectó con Java. Tipo: " + tipo + " | Lat: " + lat + " | Lon: " + lon);
-            Platform.runLater(() -> {
-                if (listenerSeleccion != null) {
-                    listenerSeleccion.accept(tipo, new double[]{lat, lon});
-                }
-            });
-        }
-    }
     public void limpiarSeleccionYRutas() {
-        if (cargado) {
-            try {
-            	webEngine.executeScript("limpiarYReactivarOrigen();");
+        if (cargado && webEngine != null) {
+        	Platform.runLater(() -> {
+        		try {
+        			webEngine.executeScript("limpiarYReactivarOrigen();");
             } catch (Exception e) {
                 System.err.println("Error al limpiar el mapa: " + e.getMessage());
             }
+        });
         } else {
             System.out.println("El mapa aún se está cargando.");
         }
     }
+    
     public void mostrarRutaGraphHopper(double latOrigen, double lonOrigen, double latDestino, double lonDestino) {
         com.graphhopper.util.PointList puntos = RutaGraphHopperService.obtenerPuntosRuta(
                 latOrigen, lonOrigen, latDestino, lonDestino
         );
         if (puntos == null || puntos.isEmpty()) {
+        	System.out.println("GraphHopper no devolvió puntos para (" + latOrigen + "," + lonOrigen + ") -> (" + latDestino + "," + lonDestino + ")");
             return;
         }
+        
+        String latLngsJson = pointListAJson(puntos);
 
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < puntos.size(); i++) {
-            if (i > 0) sb.append(",");
-            sb.append(java.util.Locale.US)
-              .append("[")
-              .append(String.format(java.util.Locale.US, "%.6f", puntos.getLat(i)))
-              .append(",")
-              .append(String.format(java.util.Locale.US, "%.6f", puntos.getLon(i)))
-              .append("]");
-        }
-        sb.append("]");
-
-        String latLngsJson = sb.toString();
-
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             if (cargado && webEngine != null) {
                 try {
                     String js =
@@ -151,5 +151,46 @@ public class VisualizadorRutasLeaflet {
                 System.out.println("El mapa aún se está cargando.");
             }
         });
+    }
+    public static String pointListAJson(com.graphhopper.util.PointList puntos) {
+        if (puntos == null || puntos.isEmpty()) {
+            return "[]";
+        }
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < puntos.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append(String.format(Locale.US, "[%.6f,%.6f]", puntos.getLat(i), puntos.getLon(i)));
+        }
+        sb.append("]");
+        return sb.toString();
+    }
+
+    private String normalizarArrayJson(String json) {
+        if (json == null) return "[]";
+        String limpio = json.trim();
+        if (limpio.isEmpty() || "null".equalsIgnoreCase(limpio) || "undefined".equalsIgnoreCase(limpio)) {
+            return "[]";
+        }
+        return limpio;
+    }
+
+    private int contarParesCoords(String jsonArray) {
+        if (jsonArray == null || jsonArray.length() < 4) return 0;
+        int contador = 0;
+        for (int i = 0; i < jsonArray.length(); i++) {
+            if (jsonArray.charAt(i) == '[') contador++;
+        }
+        // Restamos el corchete de apertura del array principal "[ [lat,lon], ... ]"
+        return Math.max(0, contador - 1);
+    }
+    public class PuenteSeleccionMapa {
+        public void seleccionarPunto(String tipo, double lat, double lon) {
+        	System.out.println("🟢 ¡ÉXITO! El puente JavaScript conectó con Java. Tipo: " + tipo + " | Lat: " + lat + " | Lon: " + lon);
+            Platform.runLater(() -> {
+                if (listenerSeleccion != null) {
+                    listenerSeleccion.accept(tipo, new double[]{lat, lon});
+                }
+            });
+        }
     }
 }

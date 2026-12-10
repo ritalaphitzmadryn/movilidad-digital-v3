@@ -39,7 +39,7 @@
             fadeAnimation: false,
             zoomAnimation: false,
             trackResize: true
-        }).setView([-42.7692, -65.0385], 13);
+        }).setView([-38.4161, -63.6167], 5);
 
         L.tileLayer(
             'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -124,7 +124,16 @@
         }
 
 		function trazarRutasCompletas(latM, lonM, latO, lonO, latD, lonD, acercamiento, traslado) {
-		            grupoRutas.clearLayers();
+		    var coordsValidas = [latM, lonM, latO, lonO, latD, lonD].every(function (v){
+				return typeof v == 'number' && Number.isFinite(v);
+			});
+			if (!coordsValidas) {
+				console.warn("Coordenadas inválidas en trazarRutasCompletas.",{
+					latM: latM, lonM: lonM, latO: latO, lonO: lonO, latD: latD, lonD: lonD,
+				});
+				return;
+			}        
+			grupoRutas.clearLayers();
 		            if (window.rutaGHLayer) {
 		                map.removeLayer(window.rutaGHLayer);
 		                window.rutaGHLayer = null;
@@ -146,23 +155,26 @@
 
 		            var bounds = L.latLngBounds([o, d, m]);
 
-		            if (Array.isArray(acercamiento) && acercamiento.length > 0) {
+		            if (Array.isArray(acercamiento) && acercamiento.length > 1) {
 		                var polyAcercamiento = L.polyline(acercamiento, { color: '#1763c0', weight: 4, opacity: 0.85 }).addTo(grupoRutas);
 		                bounds.extend(polyAcercamiento.getBounds());
 		            } else {
-		                L.polyline([m, o], { color: '#1763c0', weight: 3, dashArray: '5, 5' }).addTo(grupoRutas);
+		                console.warn("Acercamiento sin puntos detallados; se dibuja conexión directa [m -> o].");
+						L.polyline([m, o], { color: '#1763c0', weight: 3, dashArray: '5, 5' }).addTo(grupoRutas);
 		            }
 
-		            if (Array.isArray(traslado) && traslado.length > 0) {
+		            if (Array.isArray(traslado) && traslado.length > 1) {
 		                var polyTraslado = L.polyline(traslado, { color: '#149566', weight: 5, opacity: 0.9 }).addTo(grupoRutas);
 		                bounds.extend(polyTraslado.getBounds());
 		            } else {
+						console.warn("Traslado sin puntos detallados; se dibuja conexión directa [o -> d]");
 		                L.polyline([o, d], { color: '#149566', weight: 5 }).addTo(grupoRutas);
 		            }
-
+					if (bounds.isValid()) {
 		            map.fitBounds(bounds, { padding: [50, 50] });
+					}
 		            map.invalidateSize(true);
-		        }
+		}
 
         window.addEventListener('resize', function() {
             map.invalidateSize(true);

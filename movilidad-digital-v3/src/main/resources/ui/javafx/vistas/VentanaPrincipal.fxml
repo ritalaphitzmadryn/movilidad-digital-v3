@@ -33,6 +33,9 @@
          <content>
             <VBox spacing="7.0" style="-fx-background-color: #1b5e20; -fx-padding: 12;">
                <children>
+               	  <!-- Etiqueta de bienvenida personalizada -->
+                  <Label fx:id="lblBienvenida" style="-fx-text-fill: #e8f5e9; -fx-font-weight: bold; -fx-font-size: 13px;" text="¡Bienvenido!" wrapText="true" />
+
                   <!-- SELECTOR DE IDIOMA (i18n) -->
                   <Label style="-fx-text-fill: white;" text="Idioma / Language:" />
                   <ComboBox fx:id="cbIdioma" maxWidth="Infinity" promptText="Idioma / Language" />
@@ -43,12 +46,6 @@
                   
                   <Label fx:id="lblTituloVehiculo" style="-fx-text-fill: white;" text="Seleccioná que vehículo preferís:" />
                   <ComboBox fx:id="cbTipoVehiculo" maxWidth="Infinity" promptText="Seleccionar vehículo..." />
-                  
-                  <!-- Etiqueta de bienvenida personalizada -->
-                  <Label fx:id="lblBienvenida" style="-fx-text-fill: #e8f5e9; -fx-font-weight: bold; -fx-font-size: 13px;" text="¡Bienvenido!" wrapText="true" />
-
-                  <!-- Botón para volver atrás y loguearse como conductor -->
-                  <Button fx:id="btnVolverConductor" maxWidth="Infinity" mnemonicParsing="false" onAction="#handleVolverLoguearConductor" style="-fx-background-color: #ef6c00; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Volver a inicio" wrapText="true" />
                   
                   <Label fx:id="lblElegirUsuario" managed="false" visible="false" style="-fx-text-fill: white;" text="Elegí tipo de Usuario:" />
                   <ComboBox fx:id="cbTipoUsuario" managed="false" visible="false" maxWidth="Infinity" promptText="Seleccionar perfil..." />
@@ -67,10 +64,13 @@
                   <ComboBox fx:id="cbTipoServicio" maxWidth="Infinity" />
                   
                   <!-- Botón de solicitar viaje -->
-                  <Button fx:id="btnSolicitar" maxWidth="Infinity" mnemonicParsing="false" style="-fx-background-color: #ffffff; -fx-text-fill: #1b5e20; -fx-font-weight: bold; -fx-cursor: hand;" text="Solicitar Viaje" />
+                  <Button fx:id="btnCotizar" maxWidth="Infinity" mnemonicParsing="false" style="-fx-background-color: #ffffff; -fx-text-fill: #1b5e20; -fx-font-weight: bold; -fx-cursor: hand;" text="Cotizar Viaje" />
                   
                   <!-- Botón para limpiar selecciones y rutas -->
                   <Button fx:id="btnLimpiar" maxWidth="Infinity" mnemonicParsing="false" style="-fx-background-color: #d32f2f; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="🗑️ Limpiar Selección" />
+                  
+                  <!-- Botón para volver atrás y loguearse como conductor -->
+                  <Button fx:id="btnVolverAtras" maxWidth="Infinity" mnemonicParsing="false" onAction="#handleVolverLoguearConductor" style="-fx-background-color: #ef6c00; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Volver a inicio" wrapText="true" />
                   
                   <!-- Etiqueta para mostrar los resultados en pantalla -->
                   <Label fx:id="lblResultadoViaje" style="-fx-text-fill: #e8f5e9; -fx-font-size: 13px;" wrapText="true" />        

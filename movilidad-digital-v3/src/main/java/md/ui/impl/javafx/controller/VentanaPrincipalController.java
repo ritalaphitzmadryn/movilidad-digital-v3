@@ -65,11 +65,11 @@ public class VentanaPrincipalController implements Initializable {
     @FXML private ComboBox<TipoServicio> cbTipoServicioEnum;
     @FXML private ComboBox<TipoVehiculo> cbTipoVehiculo;
     @FXML private Label lblEstadoFlota;
-    @FXML private Button btnSolicitar;
+    @FXML private Button btnCotizar;
     @FXML private Button btnPincharOrigen;
     @FXML private Button btnPincharDestino;
     @FXML private Button btnLimpiar;
-    @FXML private Button btnVolverConductor;
+    @FXML private Button btnVolverAtras;
     @FXML private WebView mapWebView;
     @FXML private ComboBox<String> cbIdioma;
 
@@ -217,8 +217,8 @@ public class VentanaPrincipalController implements Initializable {
             });
         }
 
-        if (btnSolicitar != null) {
-            btnSolicitar.setOnAction(event -> handleSolicitarViaje());
+        if (btnCotizar != null) {
+            btnCotizar.setOnAction(event -> handleSolicitarViaje());
         }
 
         if (btnLimpiar != null) {
@@ -295,8 +295,8 @@ public class VentanaPrincipalController implements Initializable {
         if (btnPincharDestino != null) {
             btnPincharDestino.setText(texto("btn.select.destination", btnPincharDestino.getText()));
         }
-        if (btnSolicitar != null) {
-            btnSolicitar.setText(texto("btn.request", btnSolicitar.getText()));
+        if (btnCotizar != null) {
+            btnCotizar.setText(texto("btn.request", btnCotizar.getText()));
         }
         if (btnLimpiar != null) {
             btnLimpiar.setText(texto("btn.clear", btnLimpiar.getText()));
@@ -360,7 +360,7 @@ public class VentanaPrincipalController implements Initializable {
             VentanaPrincipalController controller = loader.getController();
             controller.setUsuarioActual(this.usuarioActual);
 
-            Stage stage = (Stage) btnSolicitar.getScene().getWindow();
+            Stage stage = (Stage) btnCotizar.getScene().getWindow();
             stage.setScene(new Scene(root));
         } catch (Exception e) {
             e.printStackTrace();
@@ -462,7 +462,7 @@ public class VentanaPrincipalController implements Initializable {
 
             Stage dialogStage = new Stage();
             dialogStage.initModality(Modality.APPLICATION_MODAL);
-            dialogStage.setTitle(bundle != null && bundle.containsKey("dialog.confirm.title") ? bundle.getString("dialog.confirm.title") : "Movilidad Digital - Confirmación de Servicio");
+            dialogStage.setTitle(bundle != null && bundle.containsKey("dialog.confirm.title") ? bundle.getString("dialog.confirm.title") : "Movilidad Digital - Cotización del Servicio Solicitado");
 
             VBox vbox = new VBox(15);
             vbox.setStyle("-fx-background-color: #ffffff; -fx-padding: 25px; -fx-border-color: #2e7d32; -fx-border-width: 3px;");
@@ -571,7 +571,7 @@ public class VentanaPrincipalController implements Initializable {
 
         DialogPane pane = dialogo.getDialogPane();
         pane.setPrefWidth(520);
-        pane.setPrefHeight(640);
+        pane.setPrefHeight(680);
         pane.setStyle("-fx-background-color: #ffffff; -fx-border-color: #2e7d32; -fx-border-width: 2px;");
 
         VBox root = new VBox(12);
