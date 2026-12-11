@@ -12,12 +12,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.web.WebView;
+import md.logica.RutaGraphHopperService;
 import md.modelo.Conductor;
 import md.modelo.EstadoConductor;
 import md.modelo.Ubicacion;
 import md.modelo.Usuario;
 import md.modelo.Viaje;
-import md.ui.impl.javafx.map.RutaGraphHopperService;
 import md.ui.impl.javafx.map.VisualizadorRutasLeaflet;
 
 import java.net.URL;
@@ -361,7 +361,7 @@ public class PanelConductorController implements Initializable {
         origenActual = "Origen del viaje";
         destinoActual = "Destino del viaje";
         distanciaActualKm = 0.0;
-        costoActual = 2000.0;
+        costoActual = 0.0;
         vehiculoActual = md.modelo.TipoVehiculo.AUTO;
 
         if (viaje == null) {
@@ -374,22 +374,27 @@ public class PanelConductorController implements Initializable {
 
         Ubicacion origen = viaje.getOrigen();
         Ubicacion destino = viaje.getDestino();
-        
+
         if (origen != null) {
-        	origenActual = origen.toString();
+            origenActual = (origen.getDireccion() != null && !origen.getDireccion().isBlank())
+                    ? origen.getDireccion()
+                    : origen.toString();
         }
         if (destino != null) {
-        	destinoActual = destino.toString();
+            destinoActual = (destino.getDireccion() != null && !destino.getDireccion().isBlank())
+                    ? destino.getDireccion()
+                    : destino.toString();
         }
-   
+
         double[] cOrigen = (origen != null && origen.getLatitud() != 0.0 && origen.getLongitud() != 0.0)
-        		? new double[] {origen.getLatitud(), origen.getLongitud()}
-        		: obtenerCoordenadasConocidas(origenActual);
-        
+                ? new double[]{origen.getLatitud(), origen.getLongitud()}
+                : obtenerCoordenadasConocidas(origenActual);
+
         double[] cDestino = (destino != null && destino.getLatitud() != 0.0 && destino.getLongitud() != 0.0)
-        		? new double[] {destino.getLatitud(), destino.getLongitud()}
-        		: obtenerCoordenadasConocidas(destinoActual);
-        
+                ? new double[]{destino.getLatitud(), destino.getLongitud()}
+                : obtenerCoordenadasConocidas(destinoActual);
+
+        double duracionMin = 0.0;
         if (cOrigen != null && cDestino != null) {
             try {
                 ResponsePath ruta = RutaGraphHopperService.calcularRuta(
@@ -397,20 +402,216 @@ public class PanelConductorController implements Initializable {
                 );
                 if (ruta != null && ruta.getDistance() > 0) {
                     distanciaActualKm = ruta.getDistance() / 1000.0;
+                    duracionMin = ruta.getTime() / 60000.0;
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                System.err.println("Aviso GraphHopper al extraer datos del viaje: " + e.getMessage());
             }
         }
 
-        double base = (vehiculoActual == md.modelo.TipoVehiculo.MOTO) ? 1500.0 : 2000.0;
-        double porKm = (vehiculoActual == md.modelo.TipoVehiculo.MOTO) ? 150.0 : 200.0;
-        costoActual = base + (distanciaActualKm * porKm);
+        if (distanciaActualKm <= 0.0 && origen != null && destino != null) {
+            distanciaActualKm = origen.calcularDistancia(destino);
+            duracionMin = distanciaActualKm * 2.0;
+        }
+
+        md.modelo.Servicio srv = viaje.getServicio();
+        if (srv != null) {
+            costoActual = Math.round(srv.calcularCosto(distanciaActualKm, duracionMin) * 100.0) / 100.0;
+        } else {
+            double base = (vehiculoActual == md.modelo.TipoVehiculo.MOTO) ? 1500.0 : 2000.0;
+            double porKm = (vehiculoActual == md.modelo.TipoVehiculo.MOTO) ? 150.0 : 200.0;
+            costoActual = Math.round((base + (distanciaActualKm * porKm)) * 100.0) / 100.0;
+        }
 
         System.out.println("📏 [Resumen] Vehículo: " + vehiculoActual
                 + " | Origen: " + origenActual + " | Destino: " + destinoActual
-                + " | Distancia: " + distanciaActualKm + " km | Costo: $" + costoActual);
+                + " | Distancia: " + String.format(Locale.US, "%.2f km", distanciaActualKm)
+                + " | Duración: " + String.format(Locale.US, "%.1f min", duracionMin)
+                + " | Costo: $" + String.format(Locale.US, "%.2f", costoActual));
     }
 
+    private void finalizarYMostrarResumen() {
+        double[] cDActual = obtenerCoordenadasConocidas(destinoActual);
+        if (cDActual != null) {
+            latConductor = cDActual[0];
+            lonConductor = cDActual[1];
+        }
+
+        if (conductorActual != null) {
+            conductorActual.setEstadoConductor(EstadoConductor.DISPONIBLE);
+            actualizarTextoEstado(EstadoConductor.DISPONIBLE);
+        }
+        System.out.println("¡Viaje finalizado con éxito! Conductor nuevamente disponible.");
+
+        try {
+            if (usuarioActual != null) {
+                md.logica.GestorMovilidad gestor = md.aplicacion.Aplicacion.getGestor();
+
+                Viaje viajeReferencia = (listViajesDisponibles != null)
+                        ? listViajesDisponibles.getSelectionModel().getSelectedItem()
+                        : null;
+
+                if (viajeReferencia == null && gestor != null && conductorActual != null) {
+                    List<Viaje> viajesCond = gestor.obtenerViajes(conductorActual);
+                    if (viajesCond != null && !viajesCond.isEmpty()) {
+                        viajeReferencia = viajesCond.get(viajesCond.size() - 1);
+                    }
+                }
+
+                double[] cO = obtenerCoordenadasConocidas(origenActual);
+                double[] cD = obtenerCoordenadasConocidas(destinoActual);
+
+                Ubicacion origen = (viajeReferencia != null && viajeReferencia.getOrigen() != null)
+                        ? viajeReferencia.getOrigen()
+                        : new Ubicacion(
+                                origenActual,
+                                cO != null ? cO[0] : -42.7692,
+                                cO != null ? cO[1] : -65.0385
+                        );
+
+                Ubicacion destino = (viajeReferencia != null && viajeReferencia.getDestino() != null)
+                        ? viajeReferencia.getDestino()
+                        : new Ubicacion(
+                                destinoActual,
+                                cD != null ? cD[0] : -42.7685,
+                                cD != null ? cD[1] : -65.0320
+                        );
+
+                md.modelo.TipoVehiculo tipoVehiculoElegido = (vehiculoActual != null)
+                        ? vehiculoActual
+                        : md.modelo.TipoVehiculo.AUTO;
+
+                md.modelo.TipoServicio tipoServicioElegido = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO)
+                        ? md.modelo.TipoServicio.ENVIOS
+                        : md.modelo.TipoServicio.PASAJEROS;
+
+                md.modelo.Servicio servicioViaje = (viajeReferencia != null && viajeReferencia.getServicio() != null)
+                        ? viajeReferencia.getServicio()
+                        : null;
+
+                if (servicioViaje == null && gestor != null) {
+                    servicioViaje = gestor.buscarServicioAdecuado(
+                            tipoServicioElegido,
+                            tipoVehiculoElegido,
+                            md.modelo.CategoriaVehiculo.ESTANDAR
+                    );
+                }
+
+                if (servicioViaje == null) {
+                    String nombreServicioFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO)
+                            ? "Moto Standard"
+                            : "Standard";
+                    double baseFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO) ? 1500.0 : 2000.0;
+                    double kmFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO) ? 150.0 : 200.0;
+
+                    servicioViaje = new md.modelo.Servicio(
+                            nombreServicioFallback,
+                            tipoServicioElegido,
+                            tipoVehiculoElegido,
+                            md.modelo.CategoriaVehiculo.ESTANDAR,
+                            baseFallback,
+                            kmFallback,
+                            100.0
+                    );
+                }
+
+                double distanciaKm = distanciaActualKm;
+                double duracionMin = 0.0;
+                try {
+                    ResponsePath ruta = RutaGraphHopperService.calcularRuta(
+                            origen.getLatitud(), origen.getLongitud(),
+                            destino.getLatitud(), destino.getLongitud()
+                    );
+                    if (ruta != null && ruta.getDistance() > 0) {
+                        distanciaKm = ruta.getDistance() / 1000.0;
+                        duracionMin = ruta.getTime() / 60000.0;
+                    }
+                } catch (Exception ignored) {
+                }
+                if (distanciaKm <= 0.0) {
+                    distanciaKm = origen.calcularDistancia(destino);
+                    duracionMin = distanciaKm * 2.0;
+                }
+                distanciaActualKm = distanciaKm;
+
+                double costoFinal = (costoActual > 0.0)
+                        ? costoActual
+                        : Math.round(servicioViaje.calcularCosto(distanciaKm, duracionMin) * 100.0) / 100.0;
+                costoActual = costoFinal;
+
+                md.modelo.Usuario clienteViaje = (viajeReferencia != null && viajeReferencia.getCliente() != null)
+                        ? viajeReferencia.getCliente()
+                        : usuarioActual;
+
+                java.time.LocalDateTime horaFin = java.time.LocalDateTime.now();
+
+                Viaje viajeTerminado = new Viaje(
+                        viajeReferencia != null ? viajeReferencia.getId() : null,
+                        clienteViaje,
+                        usuarioActual,
+                        servicioViaje,
+                        origen,
+                        destino,
+                        md.modelo.EstadoViaje.FINALIZADO,
+                        viajeReferencia != null ? viajeReferencia.getFechaHoraSolicitud() : null,
+                        viajeReferencia != null ? viajeReferencia.getFechaHoraInicio() : null,
+                        horaFin,
+                        costoFinal
+                );
+
+                String url = "jdbc:postgresql://pgs.fi.mdn.unp.edu.ar:30000/bd1";
+                String user = "estudiante";
+                String password = "bd1estudiante";
+
+                md.datos.DAO.bd.ConexionBD conexion = new md.datos.DAO.bd.ConexionBD(url, user, password);
+                md.datos.DAO.HistorialViajeDAO historialDao = new md.datos.DAO.bd.HistorialViajeDaoBd(conexion);
+
+                String emailConductor = usuarioActual.getEmail();
+                historialDao.guardarViajeRealizado(viajeTerminado, emailConductor);
+
+                System.out.println("💾 [HistorialViajeDAO] Viaje (" + tipoVehiculoElegido
+                        + ") guardado para conductor (" + emailConductor + "): "
+                        + origenActual + " ➔ " + destinoActual + " | Costo: $"
+                        + String.format(Locale.US, "%.2f", viajeTerminado.getCostoCalculado()));
+            } else {
+                System.out.println("AVISO: usuarioActual es NULL, no se pudo guardar el registro.");
+            }
+        } catch (Exception e) {
+            System.err.println("❌ Error al guardar viaje realizado: " + e.getMessage());
+            e.printStackTrace();
+        }
+
+        if (btnAceptarViaje != null) {
+            btnAceptarViaje.setText("Aceptar Viaje Seleccionado");
+        }
+
+        Alert alertaFinalizado = new Alert(Alert.AlertType.INFORMATION);
+        alertaFinalizado.setTitle("Estado del Viaje");
+        alertaFinalizado.setHeaderText("Viaje Finalizado!");
+        alertaFinalizado.setContentText("El viaje se completó correctamente.");
+        alertaFinalizado.showAndWait();
+
+        String resumen = String.format(
+                Locale.US,
+                "🏍️/🚗 Vehículo: %s%n" +
+                "📍 Origen: %s%n" +
+                "🏁 Destino: %s%n" +
+                "📏 Distancia: %.2f km%n" +
+                "💰 Costo: $%.2f",
+                vehiculoActual != null ? vehiculoActual.name() : "AUTO",
+                origenActual,
+                destinoActual,
+                distanciaActualKm,
+                costoActual
+        );
+
+        Alert alertaResumen = new Alert(Alert.AlertType.INFORMATION);
+        alertaResumen.setTitle("Resumen del Viaje");
+        alertaResumen.setHeaderText("Detalle del viaje finalizado");
+        alertaResumen.setContentText(resumen);
+        alertaResumen.showAndWait();
+    }
+    
     @FXML
     private void handleAceptarViaje() {
         if (conductorActual == null) return;
@@ -497,130 +698,6 @@ public class PanelConductorController implements Initializable {
         finalizarYMostrarResumen();
     }
 
-    private void finalizarYMostrarResumen() {
-        double[] cDActual = obtenerCoordenadasConocidas(destinoActual);
-        if (cDActual != null) {
-            latConductor = cDActual[0];
-            lonConductor = cDActual[1];
-        }
-
-        if (conductorActual != null) {
-            conductorActual.setEstadoConductor(EstadoConductor.DISPONIBLE);
-            actualizarTextoEstado(EstadoConductor.DISPONIBLE);
-        }
-        System.out.println("¡Viaje finalizado con éxito! Conductor nuevamente disponible.");
-
-        try {
-            if (usuarioActual != null) {
-                String url = "jdbc:postgresql://pgs.fi.mdn.unp.edu.ar:30000/bd1";
-                String user = "estudiante";
-                String password = "bd1estudiante";
-
-                md.datos.DAO.bd.ConexionBD conexion = new md.datos.DAO.bd.ConexionBD(url, user, password);
-                md.datos.DAO.bd.ServicioDaoBd dao = new md.datos.DAO.bd.ServicioDaoBd(conexion);
-
-                double[] cO = obtenerCoordenadasConocidas(origenActual);
-                double[] cD = obtenerCoordenadasConocidas(destinoActual);
-
-                Ubicacion origen = new Ubicacion(
-                        origenActual,
-                        cO != null ? cO[0] : -42.7692,
-                        cO != null ? cO[1] : -65.0385
-                );
-                Ubicacion destino = new Ubicacion(
-                        destinoActual,
-                        cD != null ? cD[0] : -42.7685,
-                        cD != null ? cD[1] : -65.0320
-                );
-
-                md.modelo.TipoVehiculo tipoVehiculoElegido = (vehiculoActual != null)
-                        ? vehiculoActual
-                        : md.modelo.TipoVehiculo.AUTO;
-
-                md.modelo.TipoServicio tipoServicioElegido = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO)
-                        ? md.modelo.TipoServicio.ENVIOS
-                        : md.modelo.TipoServicio.PASAJEROS;
-
-                md.modelo.Servicio servicioViaje = null;
-                try {
-                    md.logica.GestorMovilidad gestor = md.aplicacion.Aplicacion.getGestor();
-                    if (gestor != null) {
-                        servicioViaje = gestor.buscarServicioAdecuado(
-                                tipoServicioElegido,
-                                tipoVehiculoElegido,
-                                md.modelo.CategoriaVehiculo.ESTANDAR
-                        );
-                    }
-                } catch (Exception ignored) {
-                }
-
-                if (servicioViaje == null) {
-                    String nombreServicioFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO)
-                            ? "Moto Standard"
-                            : "Standard";
-                    double baseFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO) ? 1500.0 : 2000.0;
-                    double kmFallback = (tipoVehiculoElegido == md.modelo.TipoVehiculo.MOTO) ? 150.0 : 200.0;
-
-                    servicioViaje = new md.modelo.Servicio(
-                            nombreServicioFallback,
-                            tipoServicioElegido,
-                            tipoVehiculoElegido,
-                            md.modelo.CategoriaVehiculo.ESTANDAR,
-                            baseFallback,
-                            kmFallback,
-                            100.0
-                    );
-                }
-
-                Viaje viajeTerminado = new Viaje(usuarioActual, servicioViaje, origen, destino);
-                viajeTerminado.finalizar(
-                        java.time.LocalDateTime.now(),
-                        md.modelo.CalificacionViaje.NO_CALIFICADO,
-                        md.modelo.CalificacionViaje.NO_CALIFICADO
-                );
-                String emailConductor = usuarioActual.getEmail();
-
-                dao.guardarViajeRealizado(viajeTerminado, emailConductor);
-                System.out.println("💾 [DAO] Viaje (" + tipoVehiculoElegido + ") guardado para conductor ("
-                        + emailConductor + "): " + origenActual + " ➔ " + destinoActual);
-            } else {
-                System.out.println("AVISO: usuarioActual es NULL, no se pudo guardar el registro.");
-            }
-        } catch (Exception e) {
-            System.err.println("❌ Error al guardar viaje realizado: " + e.getMessage());
-            e.printStackTrace();
-        }
-
-        if (btnAceptarViaje != null) {
-            btnAceptarViaje.setText("Aceptar Viaje Seleccionado");
-        }
-
-        Alert alertaFinalizado = new Alert(Alert.AlertType.INFORMATION);
-        alertaFinalizado.setTitle("Estado del Viaje");
-        alertaFinalizado.setHeaderText("Viaje Finalizado!");
-        alertaFinalizado.setContentText("El viaje se completó correctamente.");
-        alertaFinalizado.showAndWait();
-
-        String resumen = String.format(
-                Locale.US,
-                "🏍️/🚗 Vehículo: %s%n" +
-                "📍 Origen: %s%n" +
-                "🏁 Destino: %s%n" +
-                "📏 Distancia: %.2f km%n" +
-                "💰 Costo: $%.2f",
-                vehiculoActual != null ? vehiculoActual.name() : "AUTO",
-                origenActual,
-                destinoActual,
-                distanciaActualKm,
-                costoActual
-        );
-
-        Alert alertaResumen = new Alert(Alert.AlertType.INFORMATION);
-        alertaResumen.setTitle("Resumen del Viaje");
-        alertaResumen.setHeaderText("Detalle del viaje finalizado");
-        alertaResumen.setContentText(resumen);
-        alertaResumen.showAndWait();
-    }
     @FXML
     private void handleVerHistorial(javafx.event.ActionEvent event) {
         try {

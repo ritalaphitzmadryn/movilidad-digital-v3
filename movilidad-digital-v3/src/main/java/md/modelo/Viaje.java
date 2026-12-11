@@ -38,6 +38,34 @@ public class Viaje {
     public Viaje(Usuario cliente, Servicio servicio, Ubicacion origen, Ubicacion destino) {
         this(cliente, servicio, origen, destino, new ArrayList<>());
     }
+    
+    // Constructor específico para reconstruir un viaje ya persistido (BD o .txt)
+    public Viaje(UUID id,
+            Usuario cliente,
+            Usuario conductor,
+            Servicio servicio,
+            Ubicacion origen,
+            Ubicacion destino,
+            EstadoViaje estado,
+            LocalDateTime fechaHoraSolicitud,
+            LocalDateTime fechaHoraInicio,
+            LocalDateTime fechaHoraFin,
+            double costoCalculado) {
+    	this.id = (id != null) ? id : UUID.randomUUID();
+    	this.cliente = cliente;
+    	this.conductor = conductor;
+    	this.servicio = servicio;
+    	this.origen = origen;
+    	this.destino = destino;
+    	this.estado = (estado != null) ? estado : EstadoViaje.FINALIZADO;
+    	this.fechaHoraSolicitud = fechaHoraSolicitud;
+    	this.fechaHoraInicio = fechaHoraInicio;
+    	this.fechaHoraFin = fechaHoraFin;
+    	this.costoCalculado = costoCalculado;
+    	this.calificacionConductor = CalificacionViaje.NO_CALIFICADO;
+    	this.calificacionCliente = CalificacionViaje.NO_CALIFICADO;
+    	this.registros = new ArrayList<>();
+    }
 
     // Obtiene la distancia y el tiempo estimado desde las entidades Ubicacion
     // invoca al metodo calcularCosto de la clase Servicio.
@@ -114,8 +142,8 @@ public class Viaje {
 
         registros.add(registro);
     }
+    
     // --- Getters y Setters ---
-
     
 	public void setRegistros(List<RegistroViaje> registros) {
 		this.registros = registros;

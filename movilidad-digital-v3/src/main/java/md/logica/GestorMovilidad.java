@@ -277,38 +277,38 @@ public class GestorMovilidad {
         }
         servicios.add(servicio);
     }
- // =========================
-    // CÁLCULO DE COSTO ESTIMADO
-    // =========================
-    /**
-     * Calcula el costo estimado del viaje en base a los kilómetros recorridos.
-     * Tarifa base + valor por kilómetro (ajustable según el servicio).
-     */
-    public double calcularCostoEstimado(double distanciaKm) {
-        double tarifaBase = 6000.0;
-        double costoPorKm = 4000.0;
-        double costoTotal = tarifaBase + (distanciaKm * costoPorKm);
-        
-        // Redondear a 2 decimales
-        return Math.round(costoTotal * 100.0) / 100.0;
+    
+    public double calcularCostoConRuta(Servicio servicio, double distanciaKm, double duracionMin) {
+        if (servicio == null) {
+            throw new IllegalArgumentException("El servicio no puede ser null");
+        }
+        if (distanciaKm < 0 || duracionMin < 0) {
+            throw new IllegalArgumentException("La distancia y la duración no pueden ser negativas");
+        }
+        double costo = servicio.calcularCosto(distanciaKm, duracionMin);
+        return Math.round(costo * 100.0) / 100.0;
     }
 
-    // =========================
-    // ASIGNAR CONDUCTOR DISPONIBLE
-    // =========================
-    /**
-     * Busca un conductor disponible de forma automática para asignarlo al viaje simulado.
-     */
-    public Conductor asignarConductorAutomatico() {
-        List<Conductor> disponibles = obtenerConductoresDisponibles();
-        if (!disponibles.isEmpty()) {
-            Conductor conductorAsignado = disponibles.get(0);
-            // Opcional: actualizar su estado a ocupado si tu modelo lo maneja
-            // conductorAsignado.setEstadoConductor(EstadoConductor.EN_VIAJE);
-            return conductorAsignado;
+    public double calcularCostoDesdeUbicaciones(Servicio servicio, Ubicacion origen, Ubicacion destino) {
+        if (servicio == null || origen == null || destino == null) {
+            throw new IllegalArgumentException("Servicio, origen y destino no pueden ser nulos");
         }
-        return null; // Si no hay conductores libres en el mock
+        double distanciaKm;
+        double duracionMin;
+        try {
+            com.graphhopper.ResponsePath ruta = RutaGraphHopperService.calcularRuta(
+                    origen.getLatitud(), origen.getLongitud(),
+                    destino.getLatitud(), destino.getLongitud()
+            );
+            distanciaKm = ruta.getDistance() / 1000.0;
+            duracionMin = ruta.getTime() / 60000.0;
+        } catch (Exception e) {
+            distanciaKm = origen.calcularDistancia(destino);
+            duracionMin = distanciaKm * 2.0;
+        }
+        return calcularCostoConRuta(servicio, distanciaKm, duracionMin);
     }
+   
     // =========================
     // OBTENER REGISTRO DE VIAJES
     // =========================
@@ -348,7 +348,6 @@ public class GestorMovilidad {
         // 3. Fallback: devolver el primero si existe
         return servicios.isEmpty() ? null : servicios.get(0);
     }
-    
         
     public List<Viaje> obtenerViajesPendientes() {
         List<Viaje> pendientes = new ArrayList<>();
@@ -359,7 +358,4 @@ public class GestorMovilidad {
         }
         return pendientes;
     }
-    
 }
-
-

@@ -32,12 +32,14 @@ import javafx.scene.web.WebView;
 import javafx.util.StringConverter;
 import md.aplicacion.Aplicacion;
 import md.logica.GestorMovilidad;
+import md.logica.RutaGraphHopperService;
 import md.modelo.CategoriaVehiculo;
 import md.modelo.Conductor;
 import md.modelo.EstadoConductor;
 import md.modelo.RolUsuario;
 import md.modelo.Servicio;
 import md.modelo.TipoServicio;
+import md.modelo.Vehiculo;
 import md.modelo.TipoVehiculo;
 import md.modelo.Usuario;
 import md.rutas.api.IRutasService;
@@ -372,80 +374,52 @@ public class VentanaPrincipalController implements Initializable {
         try {
             if (!origenSeleccionado || !destinoSeleccionado) {
                 Alert alert = new Alert(Alert.AlertType.WARNING);
-                alert.setTitle(bundle != null && bundle.containsKey("alert.warning.title") ? bundle.getString("alert.warning.title") : "Atención");
-                alert.setHeaderText(bundle != null && bundle.containsKey("alert.locations.header") ? bundle.getString("alert.locations.header") : "Ubicaciones no seleccionadas");
-                alert.setContentText(bundle != null && bundle.containsKey("alert.locations.content") ? bundle.getString("alert.locations.content") : "Por favor, selecciona tanto el Origen como el Destino haciendo clic en el mapa antes de solicitar el viaje.");
+                alert.setTitle(texto("alert.warning.title", "Atención"));
+                alert.setHeaderText(texto("alert.locations.header", "Ubicaciones no seleccionadas"));
+                alert.setContentText(texto(
+                        "alert.locations.content",
+                        "Por favor, selecciona tanto el Origen como el Destino haciendo clic en el mapa antes de solicitar el viaje."
+                ));
                 alert.showAndWait();
                 return;
             }
 
             GestorMovilidad gestor = Aplicacion.getGestor();
-            if (gestor == null) return;
+            if (gestor == null) {
+                return;
+            }
 
             double distanciaViajeKm = 0.0;
+            double tiempoViajeMin = 0.0;
             ResponsePath rutaViajeGH = null;
             boolean usoGraphHopperViaje = false;
 
             try {
-                rutaViajeGH = md.ui.impl.javafx.map.RutaGraphHopperService.calcularRuta(
+                rutaViajeGH = RutaGraphHopperService.calcularRuta(
                         latOrigen, lonOrigen, latDestino, lonDestino
                 );
                 distanciaViajeKm = rutaViajeGH.getDistance() / 1000.0;
+                tiempoViajeMin = rutaViajeGH.getTime() / 60000.0;
                 usoGraphHopperViaje = true;
-                System.out.println("🗺️ [GraphHopper] Distancia viaje: " + String.format(Locale.US, "%.2f km", distanciaViajeKm));
             } catch (Exception exGH) {
                 System.err.println("Aviso GraphHopper (usando respaldo): " + exGH.getMessage());
-                exGH.printStackTrace();
             }
 
             if (!usoGraphHopperViaje && rutasService != null) {
                 distanciaViajeKm = rutasService.calcularDistanciaKm(latOrigen, lonOrigen, latDestino, lonDestino);
+                tiempoViajeMin = (distanciaViajeKm / 30.0) * 60.0;
             }
 
-            TipoServicio tipoServicioElegido = cbTipoServicioEnum != null ? cbTipoServicioEnum.getValue() : TipoServicio.PASAJEROS;
-            TipoVehiculo tipoVehiculoElegido = cbTipoVehiculo != null ? cbTipoVehiculo.getValue() : TipoVehiculo.AUTO;
-            String categoriaElegida = cbTipoServicio != null ? cbTipoServicio.getValue() : "Standard";
+            TipoServicio tipoServicioElegido = cbTipoServicioEnum != null && cbTipoServicioEnum.getValue() != null
+                    ? cbTipoServicioEnum.getValue()
+                    : TipoServicio.PASAJEROS;
+            TipoVehiculo tipoVehiculoElegido = cbTipoVehiculo != null && cbTipoVehiculo.getValue() != null
+                    ? cbTipoVehiculo.getValue()
+                    : TipoVehiculo.AUTO;
+            String categoriaElegida = cbTipoServicio != null && cbTipoServicio.getValue() != null
+                    ? cbTipoServicio.getValue()
+                    : "Standard";
 
-            double menorDistanciaMovil = Double.MAX_VALUE;
-            double latMovil = latOrigen - 0.008;
-            double lonMovil = lonOrigen + 0.008;
-            String patenteMovil = "AA-123-BB";
-            ResponsePath rutaAcercamientoGH = null;
-
-            List<Usuario> usuarios = gestor.obtenerUsuarios();
-            if (usuarios != null) {
-                for (Usuario u : usuarios) {
-                    if (u.getConductor() != null) {
-                        Conductor c = u.getConductor();
-                        double cLat = latOrigen + 0.015;
-                        double cLon = lonOrigen + 0.015;
-
-                        double dist = 1.0;
-                        ResponsePath rutaCandidataGH = null;
-                        try {
-                            rutaCandidataGH = md.ui.impl.javafx.map.RutaGraphHopperService.calcularRuta(
-                                    cLat, cLon, latOrigen, lonOrigen
-                            );
-                            dist = rutaCandidataGH.getDistance() / 1000.0;
-                        } catch (Exception exMovil) {
-                            System.err.println("Aviso GraphHopper móvil: " + exMovil.getMessage());
-                            if (rutasService != null) {
-                                dist = rutasService.calcularDistanciaKm(cLat, cLon, latOrigen, lonOrigen);
-                            }
-                        }
-
-                        if (dist < menorDistanciaMovil) {
-                            menorDistanciaMovil = dist;
-                            latMovil = cLat;
-                            lonMovil = cLon;
-                            rutaAcercamientoGH = rutaCandidataGH;
-                            patenteMovil = c.getVehiculoActivo() != null ? c.getVehiculoActivo().getPatente() : "Móvil Genérico";
-                        }
-                    }
-                }
-            }
-
-            double tiempoViajeMin = (distanciaViajeKm / 30.0) * 60.0;
             CategoriaVehiculo categoriaEnum = CategoriaVehiculo.ESTANDAR;
             if ("Confort".equalsIgnoreCase(categoriaElegida)) {
                 categoriaEnum = CategoriaVehiculo.CONFORT;
@@ -453,45 +427,107 @@ public class VentanaPrincipalController implements Initializable {
                 categoriaEnum = CategoriaVehiculo.PREMIUM;
             }
 
-            Servicio servicioReal = gestor.buscarServicioAdecuado(tipoServicioElegido, tipoVehiculoElegido, categoriaEnum);
-            if (servicioReal == null) {
-                servicioReal = new Servicio(categoriaElegida, tipoServicioElegido, tipoVehiculoElegido, categoriaEnum, 2000.0, 200.0, 100.0);
+            Servicio servicio = gestor.buscarServicioAdecuado(tipoServicioElegido, tipoVehiculoElegido, categoriaEnum);
+            if (servicio == null) {
+                Alert alert = new Alert(Alert.AlertType.WARNING);
+                alert.setTitle(texto("alert.warning.title", "Atención"));
+                alert.setHeaderText("Servicio no disponible");
+                alert.setContentText("No se encontró un servicio configurado para la selección realizada.");
+                alert.showAndWait();
+                return;
             }
 
-            double costoTotal = servicioReal.calcularCosto(distanciaViajeKm, tiempoViajeMin);
+            double costoTotal = gestor.calcularCostoConRuta(servicio, distanciaViajeKm, tiempoViajeMin);
+
+            double menorDistanciaMovil = Double.MAX_VALUE;
+            double latMovil = latOrigen;
+            double lonMovil = lonOrigen;
+            String patenteMovil = texto("label.not.available", "Sin patente asignada");
+            ResponsePath rutaAcercamientoGH = null;
+
+            List<Usuario> usuarios = gestor.obtenerUsuarios();
+            if (usuarios != null) {
+                for (Usuario u : usuarios) {
+                    if (u.getConductor() != null && u.getConductor().getEstadoConductor() == EstadoConductor.DISPONIBLE) {
+                        Conductor c = u.getConductor();
+                        Vehiculo vehiculo = c.getVehiculoActivo();
+
+                        double cLat = latOrigen;
+                        double cLon = lonOrigen;
+                        boolean tieneCoordenadas = false;
+
+                        // Si tu clase Conductor o Vehiculo expone latitud/longitud, usalas aquí;
+                        // de lo contrario se toma la posición de referencia del origen sin inventar offsets.
+                        if (tieneCoordenadas) {
+                            try {
+                                ResponsePath rutaCandidataGH = RutaGraphHopperService.calcularRuta(
+                                        cLat, cLon, latOrigen, lonOrigen
+                                );
+                                double dist = rutaCandidataGH.getDistance() / 1000.0;
+                                if (dist < menorDistanciaMovil) {
+                                    menorDistanciaMovil = dist;
+                                    latMovil = cLat;
+                                    lonMovil = cLon;
+                                    rutaAcercamientoGH = rutaCandidataGH;
+                                    patenteMovil = (vehiculo != null && vehiculo.getPatente() != null)
+                                            ? vehiculo.getPatente()
+                                            : patenteMovil;
+                                }
+                            } catch (Exception exMovil) {
+                                System.err.println("Aviso GraphHopper móvil: " + exMovil.getMessage());
+                            }
+                        } else if (menorDistanciaMovil == Double.MAX_VALUE) {
+                            menorDistanciaMovil = 0.0;
+                            patenteMovil = (vehiculo != null && vehiculo.getPatente() != null && !vehiculo.getPatente().isBlank())
+                                    ? vehiculo.getPatente()
+                                    : patenteMovil;
+                        }
+                    }
+                }
+            }
 
             Stage dialogStage = new Stage();
             dialogStage.initModality(Modality.APPLICATION_MODAL);
-            dialogStage.setTitle(bundle != null && bundle.containsKey("dialog.confirm.title") ? bundle.getString("dialog.confirm.title") : "Movilidad Digital - Cotización del Servicio Solicitado");
+            dialogStage.setTitle(texto("dialog.confirm.title", "Movilidad Digital - Cotización del Servicio Solicitado"));
 
             VBox vbox = new VBox(15);
             vbox.setStyle("-fx-background-color: #ffffff; -fx-padding: 25px; -fx-border-color: #2e7d32; -fx-border-width: 3px;");
             vbox.setAlignment(Pos.TOP_LEFT);
 
-            String headerTemplate = bundle != null && bundle.containsKey("dialog.confirm.header") ? bundle.getString("dialog.confirm.header") : "Resumen del Servicio ({0})";
-            String tipoServicioStr = cbTipoServicioEnum != null && cbTipoServicioEnum.getConverter() != null ? cbTipoServicioEnum.getConverter().toString(tipoServicioElegido) : tipoServicioElegido.name();
+            String headerTemplate = texto("dialog.confirm.header", "Resumen del Servicio ({0})");
+            String tipoServicioStr = cbTipoServicioEnum != null && cbTipoServicioEnum.getConverter() != null
+                    ? cbTipoServicioEnum.getConverter().toString(tipoServicioElegido)
+                    : tipoServicioElegido.name();
             Label lblTitulo = new Label(MessageFormat.format(headerTemplate, tipoServicioStr));
             lblTitulo.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #2e7d32;");
 
-            String detailsTemplate = bundle != null && bundle.containsKey("dialog.confirm.details") ? bundle.getString("dialog.confirm.details") :
-                "Vehículo seleccionado: {0} ({1})\n" +
-                "Distancia del trayecto: {2} km\n" +
-                "Tiempo Estimado: ~{3} min\n" +
-                "Costo Total Estimado: ${4}\n\n" +
-                "¿Desea confirmar la solicitud y buscar un móvil?";
+            String detailsTemplate = texto(
+                    "dialog.confirm.details",
+                    "Vehículo seleccionado: {0} ({1})\n" +
+                    "Distancia del trayecto: {2} km\n" +
+                    "Tiempo Estimado: ~{3} min\n" +
+                    "Costo Total Estimado: ${4}\n\n" +
+                    "¿Desea confirmar la solicitud y buscar un móvil?"
+            );
 
-            String tipoVehiculoStr = cbTipoVehiculo != null && cbTipoVehiculo.getConverter() != null ? cbTipoVehiculo.getConverter().toString(tipoVehiculoElegido) : tipoVehiculoElegido.name();
+            String tipoVehiculoStr = cbTipoVehiculo != null && cbTipoVehiculo.getConverter() != null
+                    ? cbTipoVehiculo.getConverter().toString(tipoVehiculoElegido)
+                    : tipoVehiculoElegido.name();
             String textoDetalle = MessageFormat.format(
-                detailsTemplate,
-                tipoVehiculoStr, categoriaElegida, String.format(Locale.US, "%.2f", distanciaViajeKm), String.format(Locale.US, "%.0f", tiempoViajeMin), String.format(Locale.US, "%.2f", costoTotal)
+                    detailsTemplate,
+                    tipoVehiculoStr,
+                    categoriaElegida,
+                    String.format(Locale.US, "%.2f", distanciaViajeKm),
+                    String.format(Locale.US, "%.0f", tiempoViajeMin),
+                    String.format(Locale.US, "%.2f", costoTotal)
             );
             Label lblContenido = new Label(textoDetalle);
             lblContenido.setStyle("-fx-font-size: 14px; -fx-text-fill: #333333; -fx-line-spacing: 5px;");
 
-            Button btnConfirmar = new Button(bundle != null && bundle.containsKey("btn.confirm.search") ? bundle.getString("btn.confirm.search") : "Confirmar y Buscar");
+            Button btnConfirmar = new Button(texto("btn.confirm.search", "Confirmar y Buscar"));
             btnConfirmar.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8px 16px; -fx-cursor: hand;");
 
-            Button btnCancelar = new Button(bundle != null && bundle.containsKey("btn.cancel") ? bundle.getString("btn.cancel") : "Me arrepentí");
+            Button btnCancelar = new Button(texto("btn.cancel", "Me arrepentí"));
             btnCancelar.setStyle("-fx-background-color: #d32f2f; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8px 16px; -fx-cursor: hand;");
 
             HBox botonesBox = new HBox(12, btnConfirmar, btnCancelar);
@@ -503,12 +539,10 @@ public class VentanaPrincipalController implements Initializable {
             dialogStage.setScene(scene);
 
             final boolean[] confirmado = {false};
-
             btnConfirmar.setOnAction(e -> {
                 confirmado[0] = true;
                 dialogStage.close();
             });
-
             btnCancelar.setOnAction(e -> {
                 confirmado[0] = false;
                 dialogStage.close();
@@ -542,7 +576,15 @@ public class VentanaPrincipalController implements Initializable {
                 avisoFinalizado.setContentText("El recorrido concluyó. A continuación se mostrará el detalle y la calificación.");
                 avisoFinalizado.showAndWait();
 
-                mostrarResumenEHistorialViaje(distanciaViajeKm, costoTotal, patenteMovil, tipoServicioElegido, tipoVehiculoElegido, categoriaElegida, tiempoViajeMin);
+                mostrarResumenEHistorialViaje(
+                        distanciaViajeKm,
+                        costoTotal,
+                        patenteMovil,
+                        tipoServicioElegido,
+                        tipoVehiculoElegido,
+                        categoriaElegida,
+                        tiempoViajeMin
+                );
                 actualizarIndicadorFlota();
             }
         } catch (Exception e) {

@@ -30,6 +30,9 @@ public class Servicio {
     public double getValorPorMinuto() { return precioMinuto; }
 
     public double calcularCosto(double kilometros, double minutos) {
-        return tarifaBase + (kilometros * precioKm) + (minutos * precioMinuto);
+    	if (kilometros < 0 || minutos < 0) {
+    		throw new IllegalArgumentException("Kilómetros y minutos no pueden ser negativos");
+    	}
+    	return tarifaBase + (kilometros * precioKm) + (minutos * precioMinuto);
     }
 }

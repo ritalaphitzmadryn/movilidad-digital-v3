@@ -1,14 +1,23 @@
 package md.ui.impl.javafx.controller;
 
+import java.net.URL;
+import java.util.List;
+import java.util.ResourceBundle;
+
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.stage.Stage;
+import md.datos.DAO.bd.ConexionBD;
+import md.datos.DAO.bd.ServicioDaoBd;
+import md.datos.DAO.bd.HistorialViajeDaoBd;
 import md.modelo.Usuario;
 import md.modelo.Viaje;
-import java.util.List;
 
 public class PanelHistorialConductorController {
 
@@ -39,11 +48,16 @@ public class PanelHistorialConductorController {
                 if (empty || viaje == null) {
                     setText(null);
                 } else {
-                    String textoCliente = "Cliente Registrado";
+                    String textoCliente = "Cliente";
                     if (viaje.getCliente() != null) {
-                        String str = viaje.getCliente().toString();
-                        if (str != null && !str.contains("@")) {
-                            textoCliente = str;
+                    	String nombreCliente = viaje.getCliente().getNombre();
+                        if (nombreCliente != null && !nombreCliente.isBlank()) {
+                            textoCliente = nombreCliente;
+                        } else {
+                            String str = viaje.getCliente().toString();
+                            if (str != null && !str.isBlank() && !str.contains("@")) {
+                                textoCliente = str;
+                            }
                         }
                     }
 
@@ -52,14 +66,24 @@ public class PanelHistorialConductorController {
                         km = viaje.getOrigen().calcularDistancia(viaje.getDestino());
                     }
 
-                    String origenTexto = viaje.getOrigen() != null ? viaje.getOrigen().getDireccion() : "Origen";
-                    String destinoTexto = viaje.getDestino() != null ? viaje.getDestino().getDireccion() : "";
+                    String origenTexto = (viaje.getOrigen() != null && viaje.getOrigen().getDireccion() != null)
+                            ? viaje.getOrigen().getDireccion()
+                            : "";
+                    String destinoTexto = (viaje.getDestino() != null && viaje.getDestino().getDireccion() != null)
+                            ? viaje.getDestino().getDireccion()
+                            : "";
 
-                    String rutaTexto = destinoTexto.isEmpty() || "Destino Registrado".equals(destinoTexto)
-                            ? origenTexto
-                            : origenTexto + " ➔ " + destinoTexto;
+                    String rutaTexto;
+                    if (!origenTexto.isBlank() && !destinoTexto.isBlank()) {
+                        rutaTexto = origenTexto + " ➔ " + destinoTexto;
+                    } else if (!origenTexto.isBlank()) {
+                        rutaTexto = origenTexto;
+                    } else {
+                        rutaTexto = destinoTexto;
+                    }
 
-                    setText(String.format("👤 %s\n📍 Ruta: %s\n📏 Distancia: %.2f km  |  💰 Costo: $%.2f [%s]",
+                    setText(String.format(
+                            "👤 %s\n📍 Ruta: %s\n📏 Distancia: %.2f km  |  💰 Costo: $%.2f [%s]",
                             textoCliente,
                             rutaTexto,
                             km,
@@ -72,36 +96,36 @@ public class PanelHistorialConductorController {
     }
 
     private void cargarHistorial() {
+        if (emailConductor == null || emailConductor.isBlank()) {
+            listHistorialViajes.setItems(FXCollections.observableArrayList());
+            return;
+        }
+
         try {
-            if (emailConductor == null) return;
-
-            String url = "jdbc:postgresql://pgs.fi.mdn.unp.edu.ar:30000/bd1";
-            String user = "estudiante";
-            String password = "bd1estudiante";
-
-            md.datos.DAO.bd.ConexionBD conexion = new md.datos.DAO.bd.ConexionBD(url, user, password);
-            md.datos.DAO.bd.ServicioDaoBd dao = new md.datos.DAO.bd.ServicioDaoBd(conexion);
+            ConexionBD conexion = new ConexionBD();
+            HistorialViajeDaoBd dao = new HistorialViajeDaoBd(conexion);
 
             List<Viaje> historial = dao.cargarHistorialPorConductor(emailConductor);
 
             ObservableList<Viaje> items = FXCollections.observableArrayList(historial);
             listHistorialViajes.setItems(items);
-
         } catch (Exception e) {
+            System.err.println("Error al cargar el historial del conductor: " + e.getMessage());
             e.printStackTrace();
+            listHistorialViajes.setItems(FXCollections.observableArrayList());
         }
     }
 
     @FXML
     private void handleVolverPanel() {
         try {
-            java.net.URL url = getClass().getResource("/ui/javafx/vistas/PanelConductor.fxml");
+            URL url = getClass().getResource("/ui/javafx/vistas/PanelConductor.fxml");
             if (url == null) {
                 System.err.println("No se encontró el FXML del panel.");
                 return;
             }
-            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(url, java.util.ResourceBundle.getBundle("ui.i18n.labels"));
-            javafx.scene.Parent root = loader.load();
+            FXMLLoader loader = new FXMLLoader(url, ResourceBundle.getBundle("ui.i18n.labels"));
+            Parent root = loader.load();
 
             PanelConductorController panelController = loader.getController();
             if (panelController != null && usuarioActual != null) {
@@ -110,7 +134,7 @@ public class PanelHistorialConductorController {
 
             Stage stage = (Stage) listHistorialViajes.getScene().getWindow();
             stage.setTitle("Movilidad Digital - Panel de Conductor");
-            stage.setScene(new javafx.scene.Scene(root));
+            stage.setScene(new Scene(root));
             stage.show();
         } catch (Exception e) {
             e.printStackTrace();

@@ -26,7 +26,7 @@ public class ServicioDaoTxt implements ServicioDAO {
         }
         return null;
     }
-
+    //agregado de un nuevo servicio al catálogo servicios.txt
     @Override
     public void guardar(Servicio servicio) {
         List<Servicio> servicios = cargarTodos();
@@ -37,6 +37,7 @@ public class ServicioDaoTxt implements ServicioDAO {
     @Override
     public void guardarTodos(List<Servicio> servicios) {
         try (BufferedWriter bw = new BufferedWriter(new FileWriter("servicios.txt"))) {
+        	//Primera línea del archivo -cabecera- comentada con # indicando orden de las columnas separadas con ";"
             bw.write("#nombre;tarifaBase;precioKm;precioMinuto;TipoVehiculo;CategoriaVehiculo;TipoServicio;");
             bw.newLine();
             for (Servicio s : servicios) {

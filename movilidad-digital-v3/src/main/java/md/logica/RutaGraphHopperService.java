@@ -1,4 +1,4 @@
-package md.ui.impl.javafx.map;
+package md.logica;
 
 import com.graphhopper.GHRequest;
 import com.graphhopper.GHResponse;
