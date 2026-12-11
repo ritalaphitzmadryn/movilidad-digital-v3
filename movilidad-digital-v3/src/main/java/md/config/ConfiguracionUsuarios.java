@@ -36,7 +36,6 @@ public class ConfiguracionUsuarios {
 // ----------------------------------
 // CONDUCTOR
 // ----------------------------------
-
               // Si tiene licencia, también es conductor
               if (datos.length > 3 && !datos[3].trim().isEmpty()) {
                     String licencia = datos[3].trim();

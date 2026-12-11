@@ -28,7 +28,7 @@ public class HistorialViajeDaoTxt implements HistorialViajeDAO {
     }
 
     public HistorialViajeDaoTxt(String rutaArchivo) {
-        this(Paths.get(rutaArchivo));
+        this(Paths.get((rutaArchivo != null && !rutaArchivo.isBlank()) ? rutaArchivo.trim() : "historial_viajes.txt"));
     }
 
     public HistorialViajeDaoTxt(Path archivoHistorial) {
@@ -62,12 +62,12 @@ public class HistorialViajeDaoTxt implements HistorialViajeDAO {
         String id = viaje.getId() != null ? viaje.getId().toString() : UUID.randomUUID().toString();
         String email = emailConductor != null ? escapar(emailConductor) : "";
 
-        String origenDir = viaje.getOrigen() != null && viaje.getOrigen().getDireccion() != null
+        String origenDir = (viaje.getOrigen() != null && viaje.getOrigen().getDireccion() != null)
                 ? escapar(viaje.getOrigen().getDireccion()) : "";
         String origenLat = viaje.getOrigen() != null ? String.valueOf(viaje.getOrigen().getLatitud()) : "";
         String origenLon = viaje.getOrigen() != null ? String.valueOf(viaje.getOrigen().getLongitud()) : "";
 
-        String destinoDir = viaje.getDestino() != null && viaje.getDestino().getDireccion() != null
+        String destinoDir = (viaje.getDestino() != null && viaje.getDestino().getDireccion() != null)
                 ? escapar(viaje.getDestino().getDireccion()) : "";
         String destinoLat = viaje.getDestino() != null ? String.valueOf(viaje.getDestino().getLatitud()) : "";
         String destinoLon = viaje.getDestino() != null ? String.valueOf(viaje.getDestino().getLongitud()) : "";
@@ -112,7 +112,7 @@ public class HistorialViajeDaoTxt implements HistorialViajeDAO {
         try (BufferedReader br = Files.newBufferedReader(archivoHistorial, StandardCharsets.UTF_8)) {
             String linea;
             while ((linea = br.readLine()) != null) {
-                if (linea.isBlank()) {
+                if (linea.isBlank() || linea.trim().startsWith("#")) {
                     continue;
                 }
                 String[] partes = linea.split(";", -1);
@@ -142,7 +142,7 @@ public class HistorialViajeDaoTxt implements HistorialViajeDAO {
         try (BufferedReader br = Files.newBufferedReader(archivoHistorial, StandardCharsets.UTF_8)) {
             String linea;
             while ((linea = br.readLine()) != null) {
-                if (linea.isBlank()) {
+                if (linea.isBlank() || linea.trim().startsWith("#")) {
                     continue;
                 }
                 String[] partes = linea.split(";", -1);
