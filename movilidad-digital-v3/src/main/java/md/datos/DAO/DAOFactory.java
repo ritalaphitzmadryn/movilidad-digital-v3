@@ -8,6 +8,8 @@ public interface DAOFactory {
     VehiculosDAO getVehiculoDAO();
 
     ServicioDAO getServicioDAO();
+    
+    HistorialViajeDAO getHistorialViajeDAO();
 }
 
 
