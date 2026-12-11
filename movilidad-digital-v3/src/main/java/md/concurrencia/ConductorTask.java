@@ -8,7 +8,6 @@ import md.logica.GestorMovilidad;
 import md.modelo.CalificacionViaje;
 import md.modelo.Conductor;
 import md.modelo.EstadoConductor;
-import md.modelo.Servicio;
 import md.modelo.Usuario;
 import md.modelo.Vehiculo;
 import md.modelo.Viaje;
@@ -16,21 +15,21 @@ import md.modelo.Viaje;
 public class ConductorTask implements Runnable {
 
     private final Usuario usuarioConductor;
-    private final TableroServicios tablero;
+    private final TableroViajes tablero;
     private final GestorMovilidad gestor;
+    private final ConfiguracionSimulacion config;
     private final Random random;
 
     private int viajesRealizados = 0;
     private double recaudacionTotal = 0.0;
-    private int contadorRechazosLocales = 0;
-    
-    // Lista para almacenar el detalle de los viajes completados por este conductor
     private final List<Viaje> viajesCompletados = new ArrayList<>();
 
-    public ConductorTask(Usuario usuarioConductor, TableroServicios tablero, GestorMovilidad gestor) {
+    public ConductorTask(Usuario usuarioConductor, TableroViajes tablero,
+                         GestorMovilidad gestor, ConfiguracionSimulacion config) {
         this.usuarioConductor = usuarioConductor;
         this.tablero = tablero;
         this.gestor = gestor;
+        this.config = config;
         this.random = new Random();
     }
 
@@ -41,49 +40,26 @@ public class ConductorTask implements Runnable {
             return;
         }
 
-        perfilConductor.setEstadoConductor(EstadoConductor.DISPONIBLE);
         Vehiculo vehiculo = perfilConductor.getVehiculoActivo();
-        String infoVehiculo = (vehiculo != null)
-                ? vehiculo.getModelo() + " [" + vehiculo.getTipoVehiculo() + " - " + vehiculo.getCategoriaVehiculo() + " | Patente: " + vehiculo.getPatente() + "]"
-                : "Sin vehículo asignado";
+        if (vehiculo == null) {
+            return;
+        }
+
+        perfilConductor.setEstadoConductor(EstadoConductor.DISPONIBLE);
+        String infoVehiculo = vehiculo.getModelo()
+                + " [" + vehiculo.getTipoVehiculo() + " - " + vehiculo.getCategoriaVehiculo()
+                + " | Patente: " + vehiculo.getPatente() + "]";
 
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                Viaje viaje = tablero.tomarViaje();
-
-                if (viaje == TableroServicios.FIN_DE_JORNADA) {
+                Viaje viaje = tablero.tomarViajeCompatible(vehiculo);
+                if (viaje == null) {
                     perfilConductor.setEstadoConductor(EstadoConductor.FUERA_DE_SERVICIO);
                     System.out.println("[Turno Finalizado] Conductor " + usuarioConductor.getNombre() + " se desconecta.");
                     break;
                 }
 
                 String idCorto = viaje.getId().toString().substring(0, 8);
-                Servicio serv = viaje.getServicio();
-
-                boolean compatible = vehiculo != null
-                        && vehiculo.getTipoVehiculo() == serv.getTipoVehiculo()
-                        && vehiculo.getCategoriaVehiculo() == serv.getCategoriaVehiculo()
-                        && vehiculo.getTiposServicios().contains(serv.getTipoServicio());
-
-                if (!compatible) {
-                    int intento = tablero.registrarIntentoRechazo(viaje.getId());
-                    String motivo = (vehiculo == null)
-                            ? "sin vehículo asignado"
-                            : "vehículo " + vehiculo.getTipoVehiculo() + " " + vehiculo.getCategoriaVehiculo() + " incompatible con " + serv.getNombre();
-
-                    if (intento <= 2) {
-                        System.out.println("   [Rechazado] " + usuarioConductor.getNombre()
-                                + " (" + motivo + ") rechaza viaje #" + idCorto + ".");
-                    } else if (intento == 3) {
-                        System.out.println("   [Esperando Match] (...buscando conductor compatible para solicitud #" + idCorto + "...)");
-                    }
-
-                    tablero.reencolarViaje(viaje);
-                    Thread.sleep(150);
-                    continue;
-                }
-
-                tablero.confirmarAsignacion(viaje);
                 String nombreCliente = viaje.getCliente() != null ? viaje.getCliente().getNombre() : "Cliente";
 
                 tablero.adquirirLock();
@@ -97,7 +73,8 @@ public class ConductorTask implements Runnable {
                         + " | Vehículo: " + infoVehiculo
                         + " | Viaje #" + idCorto + " (Cliente: " + nombreCliente + ")");
 
-                Thread.sleep(700 + random.nextInt(500));
+                Thread.sleep(config.getTiempoAceptacionBaseMs()
+                        + random.nextInt(Math.max(1, config.getTiempoAceptacionAleatorioMs())));
 
                 tablero.adquirirLock();
                 try {
@@ -105,21 +82,23 @@ public class ConductorTask implements Runnable {
                 } finally {
                     tablero.liberarLock();
                 }
-                System.out.println("    [En curso] Viaje #" + idCorto + " iniciado hacia " + viaje.getDestino().getDireccion());
 
-                Thread.sleep(900 + random.nextInt(700));
+                String destinoDir = viaje.getDestino() != null ? viaje.getDestino().getDireccion() : "Destino";
+                System.out.println("    [En curso] Viaje #" + idCorto + " iniciado hacia " + destinoDir);
+
+                Thread.sleep(config.getTiempoTrayectoBaseMs()
+                        + random.nextInt(Math.max(1, config.getTiempoTrayectoAleatorioMs())));
 
                 tablero.adquirirLock();
                 try {
-                    gestor.finalizarViaje(viaje.getId(), LocalDateTime.now(), CalificacionViaje.EXCELENTE, CalificacionViaje.MUY_BUENO);
+                    gestor.finalizarViaje(viaje.getId(), LocalDateTime.now(),
+                            CalificacionViaje.EXCELENTE, CalificacionViaje.MUY_BUENO);
                 } finally {
                     tablero.liberarLock();
                 }
 
                 viajesRealizados++;
                 recaudacionTotal += viaje.getCostoCalculado();
-                
-                // Guardamos el viaje finalizado en la lista del conductor
                 viajesCompletados.add(viaje);
 
                 String costoFinal = String.format("%.2f", viaje.getCostoCalculado());
@@ -134,19 +113,8 @@ public class ConductorTask implements Runnable {
         }
     }
 
-    public int getViajesRealizados() {
-        return viajesRealizados;
-    }
-
-    public double getRecaudacionTotal() {
-        return recaudacionTotal;
-    }
-
-    public Usuario getUsuarioConductor() {
-        return usuarioConductor;
-    }
-
-    public List<Viaje> getViajesCompletados() {
-        return viajesCompletados;
-    }
+    public int getViajesRealizados() { return viajesRealizados; }
+    public double getRecaudacionTotal() { return recaudacionTotal; }
+    public Usuario getUsuarioConductor() { return usuarioConductor; }
+    public List<Viaje> getViajesCompletados() { return viajesCompletados; }
 }

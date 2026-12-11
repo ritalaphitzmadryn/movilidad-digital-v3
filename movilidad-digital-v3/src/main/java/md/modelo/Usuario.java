@@ -17,7 +17,7 @@ public class Usuario {
         this.nombre = nombre;
         this.telefono = telefono;
         this.email = email;
-        this.cliente = new Cliente(); // Todo usuario se crea como cliente por defecto
+        this.cliente = new Cliente(); // Todo usuario se crea como cliente por defecto (composición)
         this.rolActivo = RolUsuario.CLIENTE;
         this.conductor = null;
     }

@@ -7,9 +7,7 @@ import md.datos.DAO.txt.TxtDAOFactory;
 
 /**
  * Selecciona la fábrica de persistencia según la configuración.
- *
- * DAOLoader centraliza la selección entre la persistencia
- * mediante archivos de texto y mediante base de datos.
+ * DAOLoader centraliza la selección entre la persistencia mediante archivos de texto y mediante base de datos.
  */
 public class DAOLoader {
 
