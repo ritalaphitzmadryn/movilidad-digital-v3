@@ -71,32 +71,16 @@ public class GeneradorDemandaTask implements Runnable {
             System.out.println("\n[GeneradorDemanda] Tiempo de emisión cumplido (" + emitidos + " solicitudes generadas). Cerrando emisión...\n");
             tablero.marcarFinEmision();
 
-            // Espera breve para que los conductores tomen viajes compatibles pendientes
-            long limiteEspera = System.currentTimeMillis() + 2000L;
+            long limiteEspera = System.currentTimeMillis() + config.getMaxEsperaViajeMs() + 1000L;
             while (tablero.getCantidadPendientes() > 0 && System.currentTimeMillis() < limiteEspera) {
                 Thread.sleep(config.getTiempoEsperaCierreMs());
             }
 
-            // Cancela viajes sin conductor compatible al cierre de la jornada
-            List<Viaje> sinMatch = tablero.drenarPendientesRestantes();
-            if (!sinMatch.isEmpty()) {
-                tablero.adquirirLock();
-                try {
-                    for (Viaje v : sinMatch) {
-                        gestor.cancelarViaje(v.getId(), LocalDateTime.now(), "Sin conductor compatible disponible", v.getCliente());
-                        String idCorto = v.getId().toString().substring(0, 8);
-                        System.out.println("   [Sin Match] Solicitud #" + idCorto + " cancelada por falta de vehículo compatible.");
-                    }
-                } finally {
-                    tablero.liberarLock();
-                }
-            }
-
-            tablero.marcarFinEmision();
+            tablero.drenarYCancelarRestantesAlCierre();
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            tablero.marcarFinEmision();
+            tablero.drenarYCancelarRestantesAlCierre();
             System.out.println("[GeneradorDemanda] Ejecución interrumpida.");
         }
     }

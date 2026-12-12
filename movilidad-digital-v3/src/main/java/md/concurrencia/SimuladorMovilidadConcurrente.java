@@ -29,6 +29,7 @@ public class SimuladorMovilidadConcurrente {
         ConfiguracionSimulacion config = new ConfiguracionSimulacion();
         List<ConductorTask> tareasConductores = new ArrayList<>();
         GestorMovilidad gestor = null;
+        TableroViajes tablero = null;
 
         try {
             DAOFactory factory = DAOLoader.getFactory();
@@ -74,7 +75,11 @@ public class SimuladorMovilidadConcurrente {
                     + " | Duración: " + config.getDuracionEmisionSegundos() + "s");
             System.out.println("-------------------------------------------------------------------------");
 
-            TableroViajes tablero = new TableroViajes(config.getCapacidadTablero());
+            tablero = new TableroViajes(gestor, config);
+            for (Usuario conductor : conductores) {
+                tablero.registrarConductorEnTablero(conductor);
+            }
+
             ExecutorService executor = Executors.newFixedThreadPool(conductores.size() + 1);
 
             GeneradorDemandaTask generadorTask = new GeneradorDemandaTask(
@@ -103,10 +108,10 @@ public class SimuladorMovilidadConcurrente {
         System.out.println("                        SIMULACIÓN FINALIZADA                            ");
         System.out.println("=========================================================================");
 
-        printReporteFinal(gestor, tareasConductores);
+        printReporteFinal(gestor, tablero, tareasConductores);
     }
 
-    private static void printReporteFinal(GestorMovilidad gestor, List<ConductorTask> tareasConductores) {
+    private static void printReporteFinal(GestorMovilidad gestor, TableroViajes tablero, List<ConductorTask> tareasConductores) {
         if (gestor == null) return;
 
         System.out.println("\n=================================================================================================================================================");
@@ -192,8 +197,26 @@ public class SimuladorMovilidadConcurrente {
         }
 
         System.out.println("-------------------------------------------------------------------------------------------------------------------------------------------------");
-        System.out.println(String.format("TOTALES GENERALES -> Viajes Finalizados: %d | Recaudación Flota: $%.2f",
-                totalViajesGeneral, recaudacionGeneral));
+
+        List<TableroViajes.BajaViajeRegistro> bajas = (tablero != null) ? tablero.getViajesDadosDeBaja() : List.of();
+        System.out.println("\n--- 3. VIAJES DADOS DE BAJA POR TIEMPO / CICLOS SIN MATCH ---");
+        if (bajas.isEmpty()) {
+            System.out.println("No hubo viajes dados de baja por falta de compatibilidad.");
+        } else {
+            for (TableroViajes.BajaViajeRegistro baja : bajas) {
+                Viaje v = baja.getViaje();
+                String idCorto = v != null && v.getId() != null ? v.getId().toString().substring(0, 8) : "N/D";
+                String serv = (v != null && v.getServicio() != null)
+                        ? v.getServicio().getNombre() + " [" + v.getServicio().getTipoVehiculo() + " - " + v.getServicio().getCategoriaVehiculo() + "]"
+                        : "N/D";
+                System.out.println(String.format("Solicitud #%-8s | Servicio: %-36s | Motivo: %-28s | Espera: %5d ms | Ciclos: %d",
+                        idCorto, truncar(serv, 36), truncar(baja.getMotivo(), 28), baja.getEsperaMs(), baja.getCiclosSinMatch()));
+            }
+        }
+
+        System.out.println("-------------------------------------------------------------------------------------------------------------------------------------------------");
+        System.out.println(String.format("TOTALES GENERALES -> Viajes Finalizados: %d | Dados de Baja: %d | Recaudación Flota: $%.2f",
+                totalViajesGeneral, bajas.size(), recaudacionGeneral));
         System.out.println("=================================================================================================================================================");
     }
 

@@ -45,14 +45,18 @@ public class ConductorTask implements Runnable {
             return;
         }
 
+        tablero.registrarConductorEnTablero(usuarioConductor);
         perfilConductor.setEstadoConductor(EstadoConductor.DISPONIBLE);
+
         String infoVehiculo = vehiculo.getModelo()
                 + " [" + vehiculo.getTipoVehiculo() + " - " + vehiculo.getCategoriaVehiculo()
                 + " | Patente: " + vehiculo.getPatente() + "]";
 
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                Viaje viaje = tablero.tomarViajeCompatible(vehiculo);
+                tablero.notificarConductorDisponible(usuarioConductor);
+                Viaje viaje = tablero.esperarViajeAsignado(usuarioConductor);
+
                 if (viaje == null) {
                     perfilConductor.setEstadoConductor(EstadoConductor.FUERA_DE_SERVICIO);
                     System.out.println("[Turno Finalizado] Conductor " + usuarioConductor.getNombre() + " se desconecta.");

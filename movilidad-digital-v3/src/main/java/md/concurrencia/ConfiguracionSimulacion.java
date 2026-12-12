@@ -9,12 +9,15 @@ import md.modelo.Ubicacion;
 
 public class ConfiguracionSimulacion {
 
-    private static final String RUTA_RECURSO = "/simulacion-concurrencia.properties";
+    private static final String RUTA_RECURSO = "/concurrencia.properties";
 
     private final int duracionEmisionSegundos;
     private final int intervaloMinDemandaMs;
     private final int intervaloMaxDemandaMs;
     private final int capacidadTablero;
+    private final long maxEsperaViajeMs;
+    private final int maxCiclosRechazoViaje;
+    private final int intervaloControlTableroMs;
     private final int timeoutCierreSegundos;
     private final int tiempoAceptacionBaseMs;
     private final int tiempoAceptacionAleatorioMs;
@@ -30,6 +33,9 @@ public class ConfiguracionSimulacion {
         this.intervaloMinDemandaMs = leerInt(props, "intervalo.min.demanda.ms", 600);
         this.intervaloMaxDemandaMs = leerInt(props, "intervalo.max.demanda.ms", 1300);
         this.capacidadTablero = leerInt(props, "capacidad.tablero", 50);
+        this.maxEsperaViajeMs = leerLong(props, "max.espera.viaje.ms", 4500L);
+        this.maxCiclosRechazoViaje = leerInt(props, "max.ciclos.rechazo.viaje", 3);
+        this.intervaloControlTableroMs = leerInt(props, "intervalo.control.tablero.ms", 250);
         this.timeoutCierreSegundos = leerInt(props, "timeout.cierre.segundos", 30);
         this.tiempoAceptacionBaseMs = leerInt(props, "tiempo.aceptacion.base.ms", 700);
         this.tiempoAceptacionAleatorioMs = leerInt(props, "tiempo.aceptacion.aleatorio.ms", 500);
@@ -59,6 +65,14 @@ public class ConfiguracionSimulacion {
         return Integer.parseInt(raw.trim());
     }
 
+    private long leerLong(Properties props, String clave, long valorPorDefecto) {
+        String raw = props.getProperty(clave);
+        if (raw == null || raw.isBlank()) {
+            return valorPorDefecto;
+        }
+        return Long.parseLong(raw.trim());
+    }
+
     private List<Ubicacion> parsearPuntosUrbanos(String raw) {
         List<Ubicacion> lista = new ArrayList<>();
         if (raw != null && !raw.isBlank()) {
@@ -83,6 +97,9 @@ public class ConfiguracionSimulacion {
     public int getIntervaloMinDemandaMs() { return intervaloMinDemandaMs; }
     public int getIntervaloMaxDemandaMs() { return intervaloMaxDemandaMs; }
     public int getCapacidadTablero() { return capacidadTablero; }
+    public long getMaxEsperaViajeMs() { return maxEsperaViajeMs; }
+    public int getMaxCiclosRechazoViaje() { return maxCiclosRechazoViaje; }
+    public int getIntervaloControlTableroMs() { return intervaloControlTableroMs; }
     public int getTimeoutCierreSegundos() { return timeoutCierreSegundos; }
     public int getTiempoAceptacionBaseMs() { return tiempoAceptacionBaseMs; }
     public int getTiempoAceptacionAleatorioMs() { return tiempoAceptacionAleatorioMs; }
